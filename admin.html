@@ -16,7 +16,7 @@
     <link rel="manifest" href="/admin.webmanifest?v=0.12.2" />
     <link rel="stylesheet" href="./admin.css?v=0.12.2" />
     <link rel="stylesheet" href="./admin-operations.css?v=0.12.2" />
-    <script type="module" src="./admin.js?v=0.14.1"></script>
+    <script type="module" src="./admin.js?v=0.15.0"></script>
   <style>
 .sn-month{background:white;border:1px solid #d5e4e3;padding:14px;border-radius:14px;margin:12px 0;color:#143038}
 .sn-month label{display:flex;align-items:center;gap:12px;font-weight:700}
@@ -35,6 +35,25 @@
 #bill-list a{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #dae6e7;white-space:pre-line;overflow-wrap:anywhere;line-height:1.6;color:#164b52;text-decoration:none}
 #bill-list img{width:65px;height:84px;object-fit:cover;flex-shrink:0;border-radius:7px}
 .sn-bill-btn{grid-column:1/-1;border:1px solid #aad7ce;border-radius:10px;padding:12px;background:#e5f6f2;color:#006454;font-weight:700;width:100%;cursor:pointer}
+
+#field-tools{margin:auto;width:min(96vw,590px);box-sizing:border-box;border:0;border-radius:18px;max-height:92dvh;padding:0;color:#14343f;overflow:auto}
+#field-tools::backdrop{background:#10253999}
+#field-tools header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#fff;position:sticky;top:0;border-bottom:1px solid #dce7ec;z-index:2}
+#field-tools strong{font-size:20px}
+.toolbody{padding:16px;line-height:1.6;overflow-wrap:anywhere}
+.toolbody form,.toolbody label,.toolbody article{display:grid;gap:8px;min-width:0}
+.toolbody form,.toolbody article{padding:14px;margin:12px 0;border:1px solid #d6e3e6;border-radius:12px}
+.toolbody form{background:#f4f9f8}
+.toolbody input:not([hidden]),.toolbody textarea,.toolbody select{box-sizing:border-box;border:1px solid #c6d7db;background:white;border-radius:9px;padding:11px;font:inherit;font-size:16px;width:100%;min-width:0}
+.toolbody output{font-weight:bold;color:#995015}
+.toolbody p{white-space:pre-line;margin:7px 0}
+.toolbody summary{cursor:pointer;padding:12px 0;font-weight:bold;color:#006f63}
+.field-actions{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+.field-actions button,.field-actions label,.pending button,.field-pics a{border:1px solid #bfdbd8;color:#086859;background:white;border-radius:9px;font-weight:700;cursor:pointer;min-height:44px;padding:10px;flex:1 0 auto;text-align:center;max-width:100%;overflow-wrap:anywhere}
+.field-pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(106px,1fr));gap:6px}
+.field-pics a{display:block;font-size:14px}
+.field-pics img{width:100%;height:108px;object-fit:contain}
+.sn-work-btn{background:#066f64;color:white;margin:8px 0}
 </style></head>
   <body data-auth-state="loading">
     <a class="skip-link" href="#admin-main">본문으로 바로가기</a>
@@ -159,7 +178,7 @@
           <p class="nav-label nav-label-group">업무 운영</p>
           <button class="portal-nav" type="button" data-module="tasks"><i data-lucide="hard-hat"></i><span>현장 관리</span></button>
           <button class="portal-nav" type="button" data-module="production"><i data-lucide="factory"></i><span>생산 관리</span></button>
-          <button class="portal-nav" type="button" data-module="inventory"><i data-lucide="package"></i><span>재고 관리</span></button>
+          <button class="portal-nav" type="button" data-module="inventory"><i data-lucide="package"></i><span>출고 관리</span></button>
           <button class="portal-nav" type="button" data-module="estimate"><i data-lucide="file-spreadsheet"></i><span>견적 관리</span></button>
           <p class="nav-label nav-label-group">사무 관리</p>
           <button class="portal-nav" type="button" data-module="tax"><i data-lucide="receipt-text"></i><span>세무·회계</span><small data-nav-status="tax">업무대장</small></button>
@@ -262,7 +281,7 @@
           </section>
 
           <section class="module-view" data-module-view="inventory" aria-labelledby="inventory-title">
-            <div class="page-heading operation-page-heading"><div><p class="eyebrow">PHOTO INVENTORY</p><h1 id="inventory-title">재고 관리</h1><p>제품사진과 현재 수량을 기준으로 입고·출고 내역을 관리합니다.</p></div><button class="primary-button" type="button" data-operation-new="inventory"><i data-lucide="package-plus"></i> 제품 등록</button></div>
+            <h1 id="inventory-title">출고 관리</h1><p>출고한 제품을 촬영하세요. 로그인한 직원이 출고자로 기록됩니다.</p><button class="primary-button" type="button" data-tools="dispatch">출고 사진 등록 · 내역 보기</button><details style="margin-top:20px"><summary>기존 제품 재고 및 입출고 장부</summary><div class="page-heading operation-page-heading"><div><p class="eyebrow">PHOTO INVENTORY</p><h1 >재고 관리</h1><p>제품사진과 현재 수량을 기준으로 입고·출고 내역을 관리합니다.</p></div><button class="primary-button" type="button" data-operation-new="inventory"><i data-lucide="package-plus"></i> 제품 등록</button></div>
             <div class="operation-summary" aria-label="재고 현황">
               <article><span class="tone-blue"><i data-lucide="package"></i></span><div><small>등록 제품</small><strong data-inventory-stat="items">0종</strong></div></article>
               <article><span class="tone-teal"><i data-lucide="boxes"></i></span><div><small>전체 수량</small><strong data-inventory-stat="totalQuantity">0</strong></div></article>
@@ -279,7 +298,7 @@
                 <div class="movement-list" data-inventory-movements aria-live="polite"><div class="operation-empty compact"><strong>입출고 기록이 없습니다.</strong></div></div>
               </section>
             </div>
-          </section>
+          </details></section>
 
           <section class="module-view" data-module-view="estimate" aria-labelledby="estimate-title">
             <div class="page-heading operation-page-heading"><div><p class="eyebrow">ESTIMATE CALENDAR</p><h1 id="estimate-title">견적 관리</h1><p>날짜별 견적 요청과 담당 정보를 간단하게 기록합니다.</p></div><button class="primary-button" type="button" data-operation-new="estimate"><i data-lucide="calendar-plus"></i> 견적 일정 등록</button></div>
@@ -323,7 +342,7 @@
 
           <section class="module-view" data-module-view="tasks" aria-labelledby="tasks-title">
             <div class="page-heading worklog-page-heading">
-              <div><p class="eyebrow">FIELD MANAGEMENT</p><h1 id="tasks-title">현장 관리</h1><p>현장 작업내용과 작업 전·중·후 사진을 날짜별로 기록합니다.</p></div>
+              <div><p class="eyebrow">FIELD MANAGEMENT</p><h1 id="tasks-title">현장 관리</h1><p>일정을 선택해 개인 작업일지와 사진, 영수증을 날짜별로 남기세요.</p></div>
               <button class="primary-button" type="button" data-worklog-new><i data-lucide="calendar-plus"></i> 현장일보 등록</button>
             </div>
 
@@ -334,7 +353,7 @@
               <article><span class="tone-violet"><i data-lucide="camera"></i></span><div><small>사진 기록</small><strong data-worklog-stat="photos">0장</strong></div></article>
             </div>
 
-            <button type="button" class="secondary-button" id="bill-month">월별 영수증 모아보기</button><div class="sn-month"><label>직접 거래처 <select id="sn-filter"><option value="">전체 거래처</option></select></label><details><summary id="sn-count">월별 현황</summary><div id="sn-groups"></div></details></div>
+            <div class="field-actions"><button type="button" data-tools="order">발주 · 입고</button><button type="button" data-tools="leave">휴가 · 근무</button><button type="button" id="bill-month">월별 영수증</button></div><div class="sn-month"><label>직접 거래처 <select id="sn-filter"><option value="">전체 거래처</option></select></label><details><summary id="sn-count">월별 현황</summary><div id="sn-groups"></div></details></div>
           <div class="worklog-layout">
               <section class="worklog-calendar-panel" aria-labelledby="worklog-month-label">
                 <header class="worklog-calendar-head">
@@ -511,7 +530,7 @@
         <button class="is-active" type="button" data-module="dashboard"><i data-lucide="layout-dashboard"></i><span>홈</span></button>
         <button type="button" data-module="tasks"><i data-lucide="hard-hat"></i><span>현장</span></button>
         <button type="button" data-module="estimate"><i data-lucide="file-spreadsheet"></i><span>견적</span></button>
-        <button type="button" data-module="inventory"><i data-lucide="package"></i><span>재고</span></button>
+        <button type="button" data-module="inventory"><i data-lucide="package"></i><span>출고</span></button>
         <button type="button" data-mobile-more aria-expanded="false"><i data-lucide="menu"></i><span>전체</span></button>
       </nav>
     </div>
@@ -539,7 +558,7 @@
       </section>
     </dialog>
 
-    <dialog id="sn-bills" aria-labelledby="bill-title">
+    <dialog id="field-tools"></dialog><dialog id="sn-bills" aria-labelledby="bill-title">
 <header><strong id="bill-title">영수증</strong><button type="button" class="secondary-button" id="bill-close">닫기</button></header>
 <p id="bill-info"></p>
 <section id="bill-new">
@@ -571,7 +590,7 @@
           <label class="worklog-field span-2"><span>작업내용 및 기타사항</span><textarea name="description" rows="5" maxlength="5000" placeholder="진행한 작업, 확인사항, 다음 할 일과 기타사항을 기록하세요."></textarea></label>
 
           <section class="worklog-photo-field span-2">
-            <div class="worklog-photo-heading"><span><strong>현장사진</strong><small>최대 6장 · 자동 용량 최적화</small></span><label class="secondary-button" for="worklog-photo-input"><i data-lucide="camera"></i> 바로 촬영</label></div>
+            <div class="worklog-photo-heading"><span><strong>현장사진</strong><small>원본 저장 · 한 번에 50장 · 장당 30MB</small></span><label class="secondary-button" for="worklog-photo-input"><i data-lucide="camera"></i> 바로 촬영</label></div>
             <label class="secondary-button" for="sn-album">앨범에서 선택</label><input type="file" id="sn-album" accept="image/*" multiple hidden />
             <input id="worklog-photo-input" type="file" data-worklog-photo-input accept="image/*" capture="environment" hidden />
             <div class="worklog-photo-grid" data-worklog-photo-grid></div>

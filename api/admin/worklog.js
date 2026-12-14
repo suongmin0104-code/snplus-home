@@ -1,3 +1,4 @@
+import { fieldRecords, dailyIndex, hasLogs } from "../../lib/field-records.js";
 import { deleteWorklog, listWorklogs, saveWorklog, summarizeWorklogs } from "../../lib/worklog-store.js";
 import { readJsonBody, requireAdmin, sendJson } from "../../lib/admin-auth.js";
 
@@ -10,13 +11,17 @@ function errorMessage(error) {
 }
 
 export default async function handler(req, res) {
-  const auth = await requireAdmin(req, res, "worklog");
+  const auth = await requireAdmin(req, res, req.query?.field==="dispatch"?"inventory":"worklog");
   if (!auth) return;
 
   try {
+    if(req.query?.field)return await fieldRecords(req,res,auth);
     if (req.method === "GET") {
       const entries = await listWorklogs();
-      return sendJson(res, 200, { ok: true, entries, summary: summarizeWorklogs(entries) });
+      try{await dailyIndex(entries)}catch{console.warn("DAILY_COUNT_FAILED")}
+      const summary=summarizeWorklogs(entries);
+      summary.photos+=entries.reduce((n,e)=>n+(e.dailyPhotos||0),0);
+      return sendJson(res,200,{ok:true,entries,summary});
     }
 
     if (req.method === "POST") {
@@ -27,6 +32,7 @@ export default async function handler(req, res) {
 
     if (req.method === "DELETE") {
       const id = String(req.query?.id ?? "").trim();
+      if(await hasLogs(id))return sendJson(res,409,{ok:false,message:"작업 기록이나 영수증이 있는 일정은 삭제할 수 없습니다."});
       await deleteWorklog(id);
       return sendJson(res, 200, { ok: true });
     }
