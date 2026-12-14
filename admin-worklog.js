@@ -584,16 +584,56 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     return photos;
   }
   const postRecord=(url,body)=>fetchJson(url,{method:"POST",body:JSON.stringify(body)});
-  const phoneOption='<label class="sn-phone-copy"><input type="checkbox" data-phone-copy><span>바로 촬영 시 휴대폰에도 저장<small>다운로드 폴더에 원본 저장 · 앨범 선택은 제외</small></span></label>';
+  const phoneOption='<label class="sn-phone-copy"><input type="checkbox" data-phone-copy><span>촬영 후 원본 다운로드 요청<small>갤러리에 바로 남기려면 기본 카메라로 찍고 앨범 선택을 이용하세요.</small></span></label>';
+  const transfer=document.createElement("dialog");
+  transfer.id="sn-transfer";
+  transfer.innerHTML='<strong>휴대폰에 사진 저장</strong><p></p><output role="status"></output><button type="button" data-local>저장 위치 선택</button><button type="button" data-share>휴대폰 공유 메뉴 열기</button><a>다운로드</a><small>크롬 ⋮ → 다운로드 또는 삼성 내 파일 → 다운로드에서 파일명을 확인하세요. 갤러리에 안 보이면 내 파일에서 사진을 선택해 내장 저장공간 → Pictures로 이동하세요.</small><button type="button" data-return>돌아가기</button>';
+  document.body.append(transfer);
+  const download=transfer.querySelector("a"),saveAs=transfer.querySelector("[data-local]"),share=transfer.querySelector("[data-share]"),report=transfer.querySelector("output");
+  let transferFile,transferURL;
+  function releaseCopy(){
+    if(transferURL){const url=transferURL;setTimeout(()=>URL.revokeObjectURL(url),60000)}
+    transferURL=null;transferFile=null;
+  }
+  transfer.onclose=()=>{if(!transfer.open)releaseCopy()};
+  transfer.querySelector("[data-return]").onclick=()=>transfer.close();
+  download.onclick=()=>{
+    report.textContent="다운로드를 요청했습니다. 완료 여부는 브라우저 다운로드 목록에서 확인하세요.";
+    download.textContent="다시 다운로드";
+  };
+  saveAs.onclick=async()=>{
+    const file=transferFile;
+    try{
+      const handle=await window.showSaveFilePicker({suggestedName:file.name});
+      const stream=await handle.createWritable();
+      await stream.write(file);await stream.close();
+      if(file===transferFile)report.textContent="선택한 위치에 저장 완료 · "+handle.name;
+    }catch(e){if(file===transferFile)report.textContent=e.name==="AbortError"?"저장을 취소했습니다.":"저장 위치를 선택할 수 없습니다. 다운로드를 이용하세요."}
+  };
+  share.onclick=async()=>{
+    const file=transferFile;
+    try{
+      await navigator.share({files:[file]});
+      if(file===transferFile)report.textContent="선택한 앱에서 저장 여부를 확인하세요.";
+    }catch(e){if(file===transferFile)report.textContent=e.name==="AbortError"?"공유를 취소했습니다.":"이 파일은 공유할 수 없습니다. 다운로드를 이용하세요."}
+  };
+  function offerCopy(blob,automatic=false){
+    releaseCopy();
+    const ext=({jpeg:"jpg",heic:"heic",heif:"heif",png:"png",webp:"webp",avif:"avif"})[blob.type.slice(6)]||"jpg";
+    const name="SN_"+Date.now()+"."+ext;
+    transferFile=new File([blob],name,{type:blob.type});
+    download.href=transferURL=URL.createObjectURL(transferFile);
+    download.download=name;download.textContent="다운로드";
+    transfer.querySelector("p").textContent=name+" · "+(blob.size/1048576).toFixed(2)+" MB";
+    report.textContent="저장 방법을 선택하세요.";
+    saveAs.hidden=typeof window.showSaveFilePicker!=="function";
+    share.hidden=true;
+    try{share.hidden=!navigator.canShare?.({files:[transferFile]})}catch{}
+    transfer.showModal();
+    if(automatic)download.click();
+  }
   function keepCameraCopy(input,file,scope){
-    if(!file||!input.hasAttribute("capture")||!scope?.querySelector("[data-phone-copy]")?.checked||!file.type.startsWith("image/"))return;
-    const href=URL.createObjectURL(file);
-    const link=document.createElement("a");
-    link.href=href;
-    const ext=({jpeg:"jpg",heic:"heic",heif:"heif",png:"png",webp:"webp",avif:"avif"})[file.type.slice(6)]||"jpg";
-    link.download="SN_"+Date.now()+"."+ext;
-    scope.append(link);
-    try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(href),60000)}
+    if(file&&input.hasAttribute("capture")&&scope?.querySelector("[data-phone-copy]")?.checked&&file.type.startsWith("image/"))offerCopy(file,true);
   }
   const viewer=document.createElement("dialog");
   viewer.setAttribute("aria-label","현장사진 확대");
@@ -614,7 +654,18 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   large.onerror=()=>{if(viewer.open)viewer.querySelector("p").textContent="사진을 열 수 없습니다. 원본 받기를 이용해 주세요."};
   const phoneLink=document.createElement("a");
   phoneLink.className="sn-phone-link";phoneLink.textContent="휴대폰에 사진 저장";
-  phoneLink.onclick=()=>{viewer.querySelector("p").textContent="휴대폰의 다운로드 폴더를 확인하세요."};
+  phoneLink.onclick=async e=>{
+    e.preventDefault();
+    const src=large.src;
+    viewer.querySelector("p").textContent="저장할 사진 준비 중…";
+    try{
+      const response=await fetch(src,{credentials:"same-origin"});
+      if(!response.ok)throw Error();
+      const blob=await response.blob();
+      if(!blob.type.startsWith("image/"))throw Error();
+      if(viewer.open&&large.src===src){viewer.querySelector("p").textContent="";offerCopy(blob)}
+    }catch{viewer.querySelector("p").textContent="사진을 불러오지 못했습니다. 원본 저장을 이용하세요."}
+  };
   viewer.querySelector("div").after(phoneLink);
   function showPhoto(src,label="현장사진",receipt=null,fileName=""){
     viewerPrice.hidden=!(receipt?.canFill&&!receipt.amount);
@@ -1226,7 +1277,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     },
     reset() {
       ignorePendingReload();
-      if(viewer.open)viewer.close();toolsClose();epoch++;if(bills.open)bills.close();
+      if(transfer.open)transfer.close();if(viewer.open)viewer.close();toolsClose();epoch++;if(bills.open)bills.close();
       state.entries = [];
       orders=[];absences=[];projectFilter.value="";filter.value="";render();
       state.loaded = false;
