@@ -56,3 +56,9 @@
 #field-tools .pending img{width:54px;height:54px;object-fit:cover;border-radius:6px}
 #field-tools small{color:#50696d;font-size:13px}
 #field-tools button:disabled{opacity:.55}
+
+#field-tools form[data-kind="dispatch"],#field-tools form[data-kind="inbound"]{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+#field-tools form[data-kind="dispatch"]>label,#field-tools form[data-kind="inbound"]>label{display:grid;grid-template-columns:minmax(0,1fr);width:100%;gap:6px}
+#field-tools .toolbody form input[type="date"]{min-height:48px;max-width:100%;appearance:none;-webkit-appearance:none}
+#field-tools .media-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
+#field-tools .media-buttons button{width:100%;min-width:0;font-size:16px;padding:12px 4px;line-height:1.4}

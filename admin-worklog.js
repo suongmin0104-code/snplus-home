@@ -559,7 +559,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const note=label=>'<label>'+label+'<textarea name="text" rows="2" maxlength="2000"></textarea></label>';
     const captureIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>';
     const albumIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4 5"/></svg>';
-    const mediaPicker=(inbound?'<div class="media-caption">거래명세서 또는 제품 사진</div>':'')+
+    const mediaPicker=(inbound?'<div class="media-caption">거래명세서 또는 제품 사진</div>':dispatch?'<div class="media-caption">출고 제품 사진</div>':'')+
       '<div class="media-buttons"><button type="button" data-pick="camera">'+captureIcon+'바로 촬영</button>'+
       '<button type="button" data-pick="album">'+albumIcon+(order?'도면 · PDF':'앨범 선택')+'</button></div>'+
       '<input hidden data-source="camera" type="file" accept="image/*" capture="environment">'+
@@ -683,6 +683,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         ev.preventDefault();
         if(working)return;
         const record={day,kind:f.dataset.kind,...Object.fromEntries(new FormData(f))};
+        if(dispatch&&!files.length){out.textContent="출고 제품 사진을 촬영하거나 앨범에서 선택하세요.";return;}
         if(inbound&&!files.length){out.textContent="거래명세서 또는 제품 사진을 촬영하거나 앨범에서 선택하세요.";return;}
         if(inbound&&record.parent)record.kind="received";
         working=true;pane.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=true);
