@@ -423,6 +423,7 @@ function applyAccessControls() {
   document.querySelectorAll('a[href^="/api/admin/template"]').forEach((element) => {
     setAccessHidden(element, !canUsePermission("documents"));
   });
+  setAccessHidden(document.querySelector("[data-staff-create]"), !state.user?.canCreateStaff && state.user?.role!=="owner");
   if (!canUseModule(state.currentModule)) showModule("dashboard");
 }
 
@@ -493,7 +494,7 @@ function applyOverview(overview) {
   document.querySelectorAll("[data-user-role]").forEach((element) => {
     element.textContent = state.user?.role === "owner"
       ? "총책임자 · 모든 권한"
-      : `${state.user?.title || "직원"} · 모든 업무 · 직원번호 ${state.user?.employeeCode || ""}`;
+      : `${state.user?.title || "직원"} · 모든 업무`;
   });
   applyAccessControls();
 
@@ -852,6 +853,10 @@ dialog?.addEventListener("click", (event) => {
 
 document.querySelector("[data-menu-toggle]")?.addEventListener("click", toggleMobileMenu);
 mobileMoreButton?.addEventListener("click", toggleMobileMenu);
+document.querySelector("[data-staff-create]")?.addEventListener("click",()=>{
+  closeMobileMenu();
+  document.querySelector("[data-user-new]")?.click();
+});
 sidebarScrim?.addEventListener("click", closeMobileMenu);
 
 document.querySelector("[data-refresh]")?.addEventListener("click", async (event) => {

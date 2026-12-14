@@ -78,9 +78,7 @@ export function setupUserManagement({ fetchJson, showToast, refreshIcons, onUnau
   }
 
   function permissionLabels(user) {
-    if (user.role === "owner") return ["모든 업무"];
-    const labels = new Map(state.permissions.map((permission) => [permission.id, permission.label]));
-    return (user.permissions || []).map((permission) => labels.get(permission)).filter(Boolean);
+    return user.role==="owner"||user.canCreateStaff?["모든 업무","아이디 신설"]:["모든 업무"];
   }
 
   function renderUser(user) {
@@ -138,12 +136,8 @@ export function setupUserManagement({ fetchJson, showToast, refreshIcons, onUnau
     form.elements.title.value = user?.title || "";
     form.elements.phone.value = user?.phoneFormatted || "";
     form.elements.phone.readOnly = editing;
-    form.querySelectorAll('input[name="permissions"]').forEach((checkbox) => {
-      checkbox.checked = editing
-        ? (user.permissions || []).includes(checkbox.value)
-        : ["worklog", "production", "inventory", "estimate", "documents"].includes(checkbox.value);
-    });
-    dialog.querySelector("[data-user-dialog-title]").textContent = editing ? "직원 권한 수정" : "직원 등록";
+
+    dialog.querySelector("[data-user-dialog-title]").textContent = editing ? "직원 정보 수정" : "직원 등록";
     dialog.querySelector("[data-user-submit] span").textContent = editing ? "변경 저장" : "등록코드 발급";
   }
 
@@ -193,7 +187,7 @@ export function setupUserManagement({ fetchJson, showToast, refreshIcons, onUnau
       phone: String(data.get("phone") || ""),
       name: String(data.get("name") || "").trim(),
       title: String(data.get("title") || "").trim(),
-      permissions: data.getAll("permissions")
+
     };
     if (!payload.name || (!editing && payload.phone.replace(/\D/g, "").length < 10)) {
       formMessage.textContent = "직원 이름과 전화번호를 확인해 주세요.";
@@ -207,8 +201,8 @@ export function setupUserManagement({ fetchJson, showToast, refreshIcons, onUnau
         body: JSON.stringify(payload)
       });
       dialog.close();
-      await load();
-      if (editing) showToast("직원 정보와 권한을 저장했습니다.");
+      if (state.loaded || editing) await load();
+      if (editing) showToast("직원 정보를 저장했습니다.");
       else showActivation(result);
     } catch (error) {
       if ([401, 403].includes(error.status)) onUnauthorized(error);

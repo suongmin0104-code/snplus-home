@@ -18,7 +18,7 @@ function userErrorMessage(error) {
 }
 
 export default async function handler(req, res) {
-  const auth = await requireAdmin(req, res, "users.manage");
+  const auth = await requireAdmin(req, res, req.method==="POST"?"":"users.manage");
   if (!auth) return;
 
   try {
@@ -33,8 +33,10 @@ export default async function handler(req, res) {
     }
 
     if (req.method === "POST") {
+      if (auth.user.role!=="owner" && !auth.user.canCreateStaff) return sendJson(res,403,{ok:false,message:"직원 아이디 등록 권한이 없습니다."});
       const body = await readJsonBody(req);
-      const targetId = normalizePhoneId(body.id ?? body.phone);
+      if (auth.user.role!=="owner" && body.action) return sendJson(res,403,{ok:false,message:"계정 관리는 총책임자만 가능합니다."});
+      const targetId = normalizePhoneId(body.action==="reset"?body.id??body.phone:body.phone??body.id);
       if (targetId === normalizePhoneId(getAdminConfig().username)) {
         return sendJson(res, 400, { ok: false, message: "총책임자 전화번호는 직원 계정으로 다시 등록할 수 없습니다." });
       }

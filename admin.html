@@ -16,7 +16,7 @@
     <link rel="manifest" href="/admin.webmanifest?v=0.12.2" />
     <link rel="stylesheet" href="./admin.css?v=0.12.2" />
     <link rel="stylesheet" href="./admin-operations.css?v=0.12.2" />
-    <script type="module" src="./admin.js?v=0.16.0"></script>
+    <script type="module" src="./admin.js?v=0.16.1"></script>
   <style>
 .sn-month{background:white;border:1px solid #d5e4e3;padding:14px;border-radius:14px;margin:12px 0;color:#143038}
 .sn-month label{display:flex;align-items:center;gap:12px;font-weight:700}
@@ -188,8 +188,9 @@
           <button class="portal-nav" type="button" data-module="document-editor"><i data-lucide="square-pen"></i><span>문서 작성</span></button>
           <button class="portal-nav" type="button" data-module="templates"><i data-lucide="files"></i><span>업무 서식</span></button>
           <button class="portal-nav" type="button" data-module="documents"><i data-lucide="folder-lock"></i><span>사내 자료</span></button>
+          <button class="portal-nav" type="button" data-staff-create data-access-hidden="true"><i data-lucide="user-plus"></i><span>직원 아이디 신설</span></button>
           <p class="nav-label nav-label-settings">SYSTEM</p>
-          <button class="portal-nav" type="button" data-module="users" data-owner-only><i data-lucide="users-round"></i><span>직원·권한</span></button>
+          <button class="portal-nav" type="button" data-module="users" data-owner-only><i data-lucide="users-round"></i><span>직원 관리</span></button>
           <button class="portal-nav" type="button" data-module="settings"><i data-lucide="settings"></i><span>연동 설정</span></button>
         </nav>
         <div class="sidebar-foot">
@@ -210,7 +211,7 @@
             <div class="system-notice" data-system-notice>
               <i data-lucide="circle-alert"></i>
               <div><strong>현장부터 사무까지 한 포털에서 관리합니다.</strong><span>모든 직원이 현장, 생산, 출고, 견적과 부서장 기능을 함께 사용합니다.</span></div>
-              <button type="button" data-go-module="users">직원 권한 보기 <i data-lucide="chevron-right"></i></button>
+              <button type="button" data-go-module="users">직원 관리 <i data-lucide="chevron-right"></i></button>
             </div>
 
             <section class="app-install-card" data-app-install-card>
@@ -483,7 +484,7 @@
 
           <section class="module-view" data-module-view="users" aria-labelledby="users-title" data-owner-only>
             <div class="page-heading">
-              <div><p class="eyebrow">TEAM ACCESS</p><h1 id="users-title">직원·권한 관리</h1><p>직원 전화번호를 등록하면 모든 업무 메뉴가 열립니다.</p></div>
+              <div><p class="eyebrow">TEAM ACCESS</p><h1 id="users-title">직원 계정 관리</h1><p>직원 전화번호를 등록하면 모든 업무 메뉴가 열립니다.</p></div>
               <button class="primary-button" type="button" data-user-new><i data-lucide="user-plus"></i> 직원 등록</button>
             </div>
             <div class="access-principle">
