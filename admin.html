@@ -16,7 +16,7 @@
     <link rel="manifest" href="/admin.webmanifest?v=0.12.2" />
     <link rel="stylesheet" href="./admin.css?v=0.12.2" />
     <link rel="stylesheet" href="./admin-operations.css?v=0.12.2" />
-    <script type="module" src="./admin.js?v=0.15.1"></script>
+    <script type="module" src="./admin.js?v=0.16.0"></script>
   <style>
 .sn-month{background:white;border:1px solid #d5e4e3;padding:14px;border-radius:14px;margin:12px 0;color:#143038}
 .sn-month label{display:flex;align-items:center;gap:12px;font-weight:700}
@@ -209,7 +209,7 @@
 
             <div class="system-notice" data-system-notice>
               <i data-lucide="circle-alert"></i>
-              <div><strong>현장부터 사무까지 한 포털에서 관리합니다.</strong><span>현장일지, 생산, 재고, 견적은 직원별 권한에 따라 안전하게 기록됩니다.</span></div>
+              <div><strong>현장부터 사무까지 한 포털에서 관리합니다.</strong><span>모든 직원이 현장, 생산, 출고, 견적과 부서장 기능을 함께 사용합니다.</span></div>
               <button type="button" data-go-module="users">직원 권한 보기 <i data-lucide="chevron-right"></i></button>
             </div>
 
@@ -483,12 +483,12 @@
 
           <section class="module-view" data-module-view="users" aria-labelledby="users-title" data-owner-only>
             <div class="page-heading">
-              <div><p class="eyebrow">TEAM ACCESS</p><h1 id="users-title">직원·권한 관리</h1><p>직원 전화번호를 등록하고 담당 업무에 필요한 권한만 부여합니다.</p></div>
+              <div><p class="eyebrow">TEAM ACCESS</p><h1 id="users-title">직원·권한 관리</h1><p>직원 전화번호를 등록하면 모든 업무 메뉴가 열립니다.</p></div>
               <button class="primary-button" type="button" data-user-new><i data-lucide="user-plus"></i> 직원 등록</button>
             </div>
             <div class="access-principle">
               <span><i data-lucide="shield-check"></i></span>
-              <div><strong>비밀번호는 직원 본인만 만듭니다.</strong><p>총책임자는 전화번호와 권한만 등록하고, 한 번 표시되는 등록코드를 직원에게 전달합니다.</p></div>
+              <div><strong>비밀번호는 직원 본인만 만듭니다.</strong><p>등록 담당자는 전화번호를 등록하고, 한 번 표시되는 등록코드를 직원에게 전달합니다.</p></div>
             </div>
             <div class="employee-summary" aria-label="직원 계정 요약">
               <article><small>전체 계정</small><strong data-user-stat="total">1명</strong></article>
@@ -708,15 +708,7 @@
           <label class="user-field"><span>이름 <b>*</b></span><input type="text" name="name" maxlength="60" required placeholder="직원 이름" /></label>
           <label class="user-field"><span>직급</span><input type="text" name="title" maxlength="40" placeholder="예: 이사, 과장, 사원" /></label>
           <label class="user-field span-2"><span>전화번호 아이디 <b>*</b></span><input type="tel" name="phone" inputmode="numeric" maxlength="13" required placeholder="010-1234-5678" /><small>하이픈은 있어도 됩니다. 로그인할 때는 숫자만 입력해도 됩니다.</small></label>
-          <fieldset class="permission-field span-2"><legend>사용 권한</legend>
-            <label><input type="checkbox" name="permissions" value="worklog" checked /><span><i data-lucide="hard-hat"></i><strong>현장 관리</strong></span></label>
-            <label><input type="checkbox" name="permissions" value="production" checked /><span><i data-lucide="factory"></i><strong>생산 관리</strong></span></label>
-            <label><input type="checkbox" name="permissions" value="inventory" checked /><span><i data-lucide="package"></i><strong>재고 관리</strong></span></label>
-            <label><input type="checkbox" name="permissions" value="estimate" checked /><span><i data-lucide="file-spreadsheet"></i><strong>견적 관리·문서 작성</strong></span></label>
-            <label><input type="checkbox" name="permissions" value="tax" /><span><i data-lucide="receipt-text"></i><strong>세무·회계</strong></span></label>
-            <label><input type="checkbox" name="permissions" value="clients" /><span><i data-lucide="building-2"></i><strong>거래처</strong></span></label>
-            <label><input type="checkbox" name="permissions" value="documents" checked /><span><i data-lucide="folder-lock"></i><strong>업무 서식·사내 자료</strong></span></label>
-          </fieldset>
+          <p class="span-2">등록한 직원은 모든 업무와 부서장 기능을 사용할 수 있습니다.</p>
           <p class="form-message span-2" data-user-form-message role="alert"></p>
         </div>
         <footer class="user-dialog-actions"><button class="secondary-button" type="button" data-user-dialog-close>취소</button><button class="primary-button" type="submit" data-user-submit><i data-lucide="save"></i><span>등록코드 발급</span></button></footer>

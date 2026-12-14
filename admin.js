@@ -493,7 +493,7 @@ function applyOverview(overview) {
   document.querySelectorAll("[data-user-role]").forEach((element) => {
     element.textContent = state.user?.role === "owner"
       ? "총책임자 · 모든 권한"
-      : `${state.user?.title || "직원"} · 승인된 업무만`;
+      : `${state.user?.title || "직원"} · 모든 업무 · 직원번호 ${state.user?.employeeCode || ""}`;
   });
   applyAccessControls();
 
