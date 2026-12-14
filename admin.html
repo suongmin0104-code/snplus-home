@@ -213,6 +213,7 @@
 
           <section class="module-view" data-module-view="production" aria-labelledby="production-title">
             <div class="page-heading operation-page-heading"><div><p class="eyebrow">PRODUCTION DAILY LOG</p><h1 id="production-title">생산 관리</h1><p>공장 생산 작업과 생산완료 여부를 간단하게 기록합니다.</p></div><button class="primary-button" type="button" data-operation-new="production"><i data-lucide="plus"></i> 생산일보 등록</button></div>
+            <button type="button" class="sn-bill-btn" id="bill-factory" style="width:100%;margin-bottom:16px"><i data-lucide="camera"></i> 공장 카드 영수증 촬영 · 내역</button>
             <div class="operation-summary" aria-label="생산 현황">
               <article><span class="tone-blue"><i data-lucide="factory"></i></span><div><small>전체 작업</small><strong data-production-stat="total">0건</strong></div></article>
               <article><span class="tone-teal"><i data-lucide="calendar-days"></i></span><div><small>오늘 작업</small><strong data-production-stat="today">0건</strong></div></article>
@@ -515,6 +516,7 @@
 
     <dialog id="field-tools"></dialog><dialog id="sn-bills" aria-labelledby="bill-title">
 <header><strong id="bill-title">영수증</strong><button type="button" class="secondary-button" id="bill-close">닫기</button></header>
+<div id="bill-datewrap" hidden><label class="worklog-field">카드 사용일<input type="date" id="bill-date" required></label></div>
 <p id="bill-info"></p>
 <section id="bill-new">
 <div class="bill-actions"><label class="primary-button">바로 촬영<input type="file" accept="image/*" capture="environment" hidden></label><label class="secondary-button">앨범 선택<input type="file" accept="image/*" hidden></label></div>

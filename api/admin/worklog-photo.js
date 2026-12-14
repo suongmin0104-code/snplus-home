@@ -64,7 +64,7 @@ function safeFileName(value) {
 }
 
 const receiptRoot = "admin-receipts/v1/";
-const receiptPattern = /^(\d{4}-\d{2}-\d{2})\/([A-Za-z0-9_-]{8,80})\/([a-f0-9]{64})\/([A-Za-z0-9_-]{1,200})\.(\d{1,10})\.([a-f0-9-]{36})\.jpg$/;
+const receiptPattern = /^(\d{4}-\d{2}-\d{2})\/(factory|[A-Za-z0-9_-]{8,80})\/([a-f0-9]{64})\/([A-Za-z0-9_-]{1,200})\.(\d{1,10})\.([a-f0-9-]{36})\.jpg$/;
 async function receipts(req,res,auth) {
   const {user,config}=auth;
   const actor=createHmac("sha256",config.sessionSecret).update(String(user.id)).digest("hex");
@@ -73,6 +73,7 @@ async function receipts(req,res,auth) {
   const q=req.query;
   const day=String(q.day||"");
   const entry=String(q.entryId||"");
+  const factory=entry==="factory";
   res.setHeader("Cache-Control","private, no-store");
   if(req.method==="GET" && q.key){
     const key=String(q.key);
@@ -99,7 +100,7 @@ async function receipts(req,res,auth) {
       return sendJson(res,200,{ok:true,counts});
     }
     const month=String(q.month||"");
-    if(!/^\d{4}-\d\d$/.test(month) && !(/^\d{4}-\d\d-\d\d$/.test(day)&&isWorklogId(entry)))return fail("날짜를 확인하세요.");
+    if(!/^\d{4}-\d\d$/.test(month) && !(/^\d{4}-\d\d-\d\d$/.test(day)&&(factory||isWorklogId(entry))))return fail("날짜를 확인하세요.");
     const prefix=receiptRoot+(month&&/^\d{4}-\d\d$/.test(month)?month+"-":day+"/"+entry+"/");
     let cursor;const rows=[];
     do{
@@ -114,9 +115,12 @@ async function receipts(req,res,auth) {
     return sendJson(res,200,{ok:true,rows,owner:user.role==="owner"});
   }
   if(req.method!=="POST")return fail("지원하지 않는 요청입니다.",405);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!isWorklogId(entry))return fail("일정을 확인하세요.");
-  const work=await readWorklog(entry);
-  if(!work||work.excludedDates?.includes(day)||day<work.date||day>(work.endDate||work.date)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)return fail("등록할 현장 일정을 다시 확인하세요.");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||(!factory&&!isWorklogId(entry)))return fail("일정을 확인하세요.");
+  if(!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)return fail("날짜를 확인하세요.");
+  if(!factory){
+    const work=await readWorklog(entry);
+    if(!work||work.excludedDates?.includes(day)||day<work.date||day>(work.endDate||work.date))return fail("등록할 현장 일정을 다시 확인하세요.");
+  }
   const amount=String(req.headers["x-amount"]||"0");
   if(!/^\d{1,10}$/.test(amount))return fail("금액은 숫자로 입력해 주세요.");
   const body=await readBinaryBody(req);
