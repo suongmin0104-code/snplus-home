@@ -601,7 +601,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   viewer.onclose=()=>large.removeAttribute("src");
   large.onload=()=>viewer.querySelector("p").textContent="";
   large.onerror=()=>{if(viewer.open)viewer.querySelector("p").textContent="사진을 열 수 없습니다. 원본 받기를 이용해 주세요."};
-  function showPhoto(src,label="현장사진"){
+  function showPhoto(src,label="현장사진",receipt=null){
+    viewerPrice.hidden=!(receipt?.canFill&&!receipt.amount);
+    viewerPrice.onclick=()=>editPrice(receipt);
     viewer.querySelector("strong").textContent=label;viewer.setAttribute("aria-label",label+" 확대");large.alt=label;
     scalePhoto(false);
     viewer.querySelector("p").textContent="사진 불러오는 중…";
@@ -861,6 +863,51 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     busy=v;
     bills.querySelectorAll("button,input").forEach(el=>el.disabled=v);
   }
+  const correction=document.createElement("dialog");
+  correction.id="sn-fill-price";
+  correction.setAttribute("aria-label","영수증 금액 입력");
+  correction.innerHTML='<strong>영수증 금액 입력</strong><p></p><output aria-live="polite"></output><div></div><small role="status"></small><footer><button type="button">취소</button><button type="button">금액 저장</button></footer>';
+  document.body.append(correction);
+  const numberKeys=correction.querySelector("div"),price=correction.querySelector("output"),notice=correction.querySelector("small");
+  const [cancelPrice,savePrice]=correction.querySelectorAll("footer button");
+  let selectedBill=null,digits="";
+  for(const k of ["1","2","3","4","5","6","7","8","9","00","0","지우기"]){
+    const key=document.createElement("button");key.type="button";key.textContent=k;
+    key.onclick=()=>{
+      if(busy)return;
+      const next=k==="지우기"?digits.slice(0,-1):(digits+k).replace(/^0+/,"");
+      if(next.length<=10)digits=next;
+      price.textContent=won(Number(digits));savePrice.disabled=!digits;
+    };
+    numberKeys.append(key);
+  }
+  function editPrice(row){
+    if(busy||row.amount||!row.canFill)return;
+    if(viewer.open)viewer.close();
+    selectedBill=row;digits="";price.textContent="0원";savePrice.disabled=true;
+    correction.querySelector("p").textContent=row.date+" · "+billName(row.entry)+" · "+row.author;
+    notice.textContent="저장 후에는 금액을 변경할 수 없습니다.";
+    correction.showModal();
+  }
+  cancelPrice.onclick=()=>{if(!busy)correction.close()};
+  correction.oncancel=e=>{if(busy)e.preventDefault()};
+  bills.addEventListener("close",()=>{if(correction.open)correction.close()});
+  savePrice.onclick=async()=>{
+    if(busy||!digits||!selectedBill)return;
+    const row=selectedBill,target=current;
+    lockBill(true);savePrice.disabled=true;notice.textContent="저장 중…";
+    try{
+      const result=await fetchJson(receiptApi+"&key="+encodeURIComponent(row.key),{method:"POST",headers:{"X-Amount":digits},body:"{}"});
+      if(current!==target)return;
+      row.amount=result.amount;
+      correction.close();drawBills();cumulative();
+      billEl("status").textContent=won(row.amount)+"을 저장했습니다.";
+    }catch(error){notice.textContent=error.message}
+    finally{lockBill(false);savePrice.disabled=false}
+  };
+  const viewerPrice=document.createElement("button");
+  viewerPrice.type="button";viewerPrice.className="primary-button";viewerPrice.hidden=true;
+  viewerPrice.textContent="금액 입력";viewer.querySelector("div").after(viewerPrice);
   function drawBills(){
     const {rows}=current;
     const box=billEl("list");
@@ -888,12 +935,18 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     for(const r of rows.sort((a,b)=>b.date.localeCompare(a.date)||a.author.localeCompare(b.author,"ko"))){
       const link=document.createElement("a");
       link.href=receiptApi+"&key="+encodeURIComponent(r.key);
-      link.onclick=e=>{e.preventDefault();showPhoto(link.href,"영수증")};
+      link.onclick=e=>{e.preventDefault();showPhoto(link.href,"영수증",r)};
       const image=document.createElement("img");image.loading="lazy";image.src=link.href;image.alt="영수증 확대";
       const title=r.entry==="factory"?"공장 카드 영수증":state.entries.find(e=>e.id===r.entry)?.title||"기존 일정";
       link.append(image,document.createTextNode(r.date+" · "+r.author+"\n"+title+"\n"+(r.amount?r.amount.toLocaleString("ko-KR")+"원":"금액 미입력")));
       const save=document.createElement("a");save.href=link.href+"&download=1";save.download="";save.textContent="저장된 사진 받기";
-      box.append(link,save);
+      box.append(link);
+      if(!r.amount&&r.canFill){
+        const fill=document.createElement("button");
+        fill.className="primary-button sn-price-button";fill.type="button";fill.textContent="금액 입력";
+        fill.onclick=()=>editPrice(r);box.append(fill);
+      }
+      box.append(save);
     }
   }
   const factoryBill={id:"factory",title:"공장 카드 영수증"};

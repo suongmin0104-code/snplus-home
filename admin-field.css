@@ -80,3 +80,15 @@
 #bill-list .bill-cost b{white-space:nowrap}
 #bill-list img{width:96px;height:120px;object-fit:contain}
 #bill-list a[download]{justify-content:center;padding:6px;font-size:14px}
+
+#sn-fill-price{width:min(92vw,400px);max-height:94dvh;box-sizing:border-box;margin:auto;background:white;color:#143646;border:none;border-radius:18px;padding:16px;overflow:auto}
+#sn-fill-price::backdrop{background:#09243288}
+#sn-fill-price p{font-size:14px;overflow-wrap:anywhere;margin:8px 0}
+#sn-fill-price output{display:block;text-align:right;padding:10px;color:#006555;font-size:26px;font-weight:700}
+#sn-fill-price div,#sn-fill-price footer{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#sn-fill-price button{border-radius:10px;border:1px solid #c5d8dc;background:#eef6f6;color:#143646;font-size:18px;font-weight:bold;min-height:48px}
+#sn-fill-price small{display:block;margin:10px 0}
+#sn-fill-price footer button:last-child{grid-column:span 2;background:#08695e;color:white}
+#sn-fill-price button:disabled{opacity:.5}
+.sn-price-button{width:100%;justify-content:center}
+dialog button[hidden]{display:none!important}

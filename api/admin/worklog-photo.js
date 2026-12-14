@@ -77,6 +77,41 @@ async function receipts(req,res,auth) {
   const entry=String(q.entryId||"");
   const factory=entry==="factory";
   res.setHeader("Cache-Control","private, no-store");
+  const canFill=m=>canRead(m)&&(m[3]===actor||user.role==="owner"||user.canCreateStaff===true);
+  const amountRoot="admin-receipt-values/v1/";
+  async function fillAmounts(rows,prefix){
+    const wanted=new Map(rows.filter(r=>!r.amount).map(r=>[amountRoot+r.key+".json",r]));
+    if(!wanted.size)return;
+    let cursor;
+    do{
+      const page=await list({prefix:amountRoot+prefix,cursor,limit:1000});
+      const hits=page.blobs.filter(b=>wanted.has(b.pathname));
+      for(let i=0;i<hits.length;i+=10)await Promise.all(hits.slice(i,i+10).map(async b=>{
+        const data=await get(b.pathname,{access:"private",useCache:false});
+        if(!data?.stream)throw Error("RECEIPT_AMOUNT_UNAVAILABLE");
+        const value=await new Response(data.stream).json();
+        wanted.get(b.pathname).amount=value.amount;
+      }));
+      cursor=page.hasMore?page.cursor:undefined;
+    }while(cursor);
+  }
+  if(req.method==="POST"&&q.key){
+    const key=String(q.key),m=receiptPattern.exec(key);
+    if(!canFill(m))return fail("등록자 또는 계정 관리자만 입력할 수 있습니다.",403);
+    const raw=String(req.headers["x-amount"]||"");
+    if(!/^[1-9]\d{0,9}$/.test(raw))return fail("1원 이상 입력하세요.");
+    const path=amountRoot+key+".json";
+    const conflict=()=>fail("이미 금액이 입력되었습니다. 내역을 다시 열어주세요.",409);
+    if(Number(m[5]))return conflict();
+    const page=await list({prefix:receiptRoot+key,limit:2});
+    if(!page.blobs.some(b=>b.pathname===receiptRoot+key))return fail("영수증을 찾을 수 없습니다.",404);
+    const exists=async()=> (await list({prefix:path,limit:1})).blobs.some(b=>b.pathname===path);
+    if(await exists())return conflict();
+    try{
+      await put(path,JSON.stringify({amount:Number(raw),actor,time:new Date().toISOString()}),{access:"private",allowOverwrite:false,addRandomSuffix:false,contentType:"application/json"});
+    }catch(error){if(await exists())return conflict();throw error}
+    return sendJson(res,200,{ok:true,amount:Number(raw)});
+  }
   if(req.method==="GET" && q.key){
     const key=String(q.key);
     if(!canRead(receiptPattern.exec(key)))return fail("영수증을 찾을 수 없습니다.",404);
@@ -96,16 +131,18 @@ async function receipts(req,res,auth) {
   if(req.method==="GET"){
     if(q.summary==="1"){
       if(!factory&&!isWorklogId(entry))return fail("현장을 확인하세요.");
-      let cursor,total=0,count=0,missing=0;
+      let cursor,total=0,count=0,missing=0;const blanks=[];
       do{
         const page=await list({prefix:receiptRoot,cursor,limit:1000});
         for(const file of page.blobs){
           const m=receiptPattern.exec(file.pathname.slice(receiptRoot.length));
           if(!canRead(m)||m[2]!==entry)continue;
-          count++;total+=Number(m[5]);if(!Number(m[5]))missing++;
+          count++;total+=Number(m[5]);if(!Number(m[5]))blanks.push({key:file.pathname.slice(receiptRoot.length),amount:0});
         }
         cursor=page.hasMore?page.cursor:undefined;
       }while(cursor);
+      await fillAmounts(blanks,"");
+      for(const row of blanks){total+=row.amount;if(!row.amount)missing++}
       return sendJson(res,200,{ok:true,total,count,missing});
     }
     if(q.counts==="1"){
@@ -131,10 +168,11 @@ async function receipts(req,res,auth) {
       for(const file of page.blobs){
         const key=file.pathname.slice(receiptRoot.length);
         const m=receiptPattern.exec(key);
-        if(canRead(m))rows.push({key,date:m[1],entry:m[2],author:Buffer.from(m[4],"base64url").toString(),amount:Number(m[5]),time:file.uploadedAt});
+        if(canRead(m))rows.push({key,canFill:canFill(m),date:m[1],entry:m[2],author:Buffer.from(m[4],"base64url").toString(),amount:Number(m[5]),time:file.uploadedAt});
       }
       cursor=page.hasMore?page.cursor:undefined;
     }while(cursor);
+    await fillAmounts(rows,prefix.slice(receiptRoot.length));
     return sendJson(res,200,{ok:true,rows,owner:user.role==="owner"});
   }
   if(req.method!=="POST")return fail("지원하지 않는 요청입니다.",405);
@@ -188,7 +226,7 @@ async function receipts(req,res,auth) {
   const key=[day,entry,actor,name+"."+amount+"."+randomUUID()+"."+ext].join("/");
   await put(receiptRoot+key,body,{access:"private",addRandomSuffix:false,allowOverwrite:false,contentType:receiptTypes[ext]});
   if(paths.length)try{await del(paths)}catch{console.warn("receipt temporary cleanup failed")}
-  return sendJson(res,200,{ok:true,key,date:day,entry,author:user.name,amount:Number(amount)});
+  return sendJson(res,200,{ok:true,key,canFill:true,date:day,entry,author:user.name,amount:Number(amount)});
 }
 
 export default async function handler(req, res) {
