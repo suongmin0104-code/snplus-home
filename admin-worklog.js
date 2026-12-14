@@ -584,7 +584,44 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     return photos;
   }
   const postRecord=(url,body)=>fetchJson(url,{method:"POST",body:JSON.stringify(body)});
+  const viewer=document.createElement("dialog");
+  viewer.setAttribute("aria-label","현장사진 확대");
+  viewer.style.cssText="background:#102531;color:white;padding:12px;border:0;border-radius:14px;width:min(96vw,980px);max-width:96vw;margin:auto;box-sizing:border-box";
+  viewer.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px"><strong>현장사진</strong><button class="secondary-button" type="button">확대</button><button type="button" class="secondary-button" autofocus>닫기</button></div><div style="overflow:auto;max-height:72dvh"><img alt="현장사진" style="display:block;width:100%;max-width:none;height:70dvh;object-fit:contain"></div><p role="status"></p>';
+  document.body.append(viewer);
+  const large=viewer.querySelector("img"),[zoom,closePhoto]=viewer.querySelectorAll("button");
+  function scalePhoto(on){
+    large.style.width=on?"220%":"100%";
+    large.style.height=on?"auto":"70dvh";
+    zoom.textContent=on?"축소":"확대";
+    large.parentElement.scrollTop=large.parentElement.scrollLeft=0;
+  }
+  zoom.onclick=large.onclick=()=>scalePhoto(zoom.textContent==="확대");
+  closePhoto.onclick=()=>viewer.close();
+  viewer.onclose=()=>large.removeAttribute("src");
+  large.onload=()=>viewer.querySelector("p").textContent="";
+  large.onerror=()=>{if(viewer.open)viewer.querySelector("p").textContent="사진을 열 수 없습니다. 원본 받기를 이용해 주세요."};
+  function showPhoto(src){
+    scalePhoto(false);
+    viewer.querySelector("p").textContent="사진 불러오는 중…";
+    large.src=src;
+    viewer.showModal();
+  }
+  list.addEventListener("click",event=>{
+    const a=event.target.closest(".worklog-entry-photos a");
+    if(a){event.preventDefault();showPhoto(a.href)}
+  });
+  pane.addEventListener("click",event=>{
+    const button=event.target.closest("[data-view-photo]");
+    if(button)showPhoto(button.querySelector("img").src);
+  });
+  function gallery(items){
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:10px">'+items.map(({src,name,download,author},i)=>
+      '<div style="min-width:0"><button type="button" data-view-photo style="display:block;padding:0;width:100%;overflow:hidden;border:1px solid #c3d9d8;background:#edf5f5;color:#096559;border-radius:12px"><img loading="'+(i<2?'eager':'lazy')+'" style="display:block;width:100%;height:168px;object-fit:contain" src="'+esc(src)+'" alt="'+esc(name||"현장사진")+'"><span style="display:block;padding:9px">'+(author?esc(author)+' · ':'')+'눌러서 확대</span></button><a style="display:block;text-align:center;padding:10px;color:#246079" href="'+esc(download)+'" download>원본 받기</a></div>'
+    ).join("")+'</div>';
+  }
   function toolsClose(){
+    if(viewer.open)viewer.close();
     screen++;
     pane.replaceChildren();
     if(pane.open)pane.close();
@@ -663,7 +700,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const replies=records.filter(x=>x.parent===r.id);
       const related=state.entries.find(t=>t.id===r.entry);
       const source=inbound&&records.find(x=>x.id===r.parent);
-      html+='<article><b>'+esc([r.day,r.end&&"~ "+r.end,names[r.kind],r.reason,r.vendor,r.drawing,r.people].filter(Boolean).join(" "))+'</b>'+stamp(r)+(source?'<p>발주 · '+esc(source.text)+'</p>':'')+(order&&related?'<p>'+esc(related.title)+'</p>':'')+'<p>'+esc(r.text)+'</p>'+attach(r);
+      html+='<article><b>'+esc([r.day,r.end&&"~ "+r.end,names[r.kind],r.reason,r.vendor,r.drawing,r.people].filter(Boolean).join(" "))+'</b>'+stamp(r)+(source?'<p>발주 · '+esc(source.text)+'</p>':'')+(order&&related?'<p>'+esc(related.title)+'</p>':'')+'<p>'+esc(r.text)+'</p>'+(daily?(r.photos?.length?'<button type="button" data-record-view="'+esc(r.id)+'">현장사진 '+r.photos.length+'장 보기</button>':''):attach(r));
       if(leave){
         const collisions=state.entries.filter(t=>firstWork(t,r.day,r.end)&&t.workers?.includes(r.name));
         if(collisions.length)html+='<p>참여자 이름 일치 · 일정 확인 필요 '+esc(collisions.map(t=>t.title).join(", "))+'</p>';
@@ -675,7 +712,25 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       }
       html+='</article>';
     }
+    if(daily){
+      const shots=relevant.flatMap(r=>(r.photos||[]).filter(f=>f.type!=="application/pdf").map(f=>{
+        const src=url+"&record="+r.id+"&file="+f.id;
+        return {src,name:f.name,author:r.name,download:src+"&download=1"};
+      }));
+      const old=(task.photos||[]).map(f=>({src:photoUrl(f),name:f.name,download:photoUrl(f)}));
+      const pictures=(shots.length?'<h4>'+esc(day)+' 현장사진 '+shots.length+'장</h4>'+gallery(shots):"")+
+        (old.length?'<h4>일정 공통 사진 '+old.length+'장</h4>'+gallery(old):"");
+      if(pictures)html=html.replace("</h3>",()=>"</h3>"+pictures);
+    }
     body.innerHTML=html;
+    body.querySelectorAll("[data-record-view]").forEach(b=>b.onclick=()=>{
+      const img=[...body.querySelectorAll("[data-view-photo] img")].find(i=>i.src.includes("&record="+b.dataset.recordView+"&"));
+      if(img)img.closest("button").scrollIntoView({block:"center"});
+    });
+    body.querySelectorAll("[data-view-photo] img").forEach(img=>{
+      const failed=()=>{img.nextElementSibling.textContent="미리보기 불가 · 원본 받기 이용"};
+      img.onerror=failed;if(img.complete&&!img.naturalWidth)failed();
+    });
     pane.scrollTop=0;
     body.querySelectorAll("[data-send]").forEach(b=>b.onclick=async()=>{
       const r=records.find(x=>x.id===b.dataset.send);
@@ -1033,7 +1088,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     },
     reset() {
       ignorePendingReload();
-      toolsClose();epoch++;if(bills.open)bills.close();
+      if(viewer.open)viewer.close();toolsClose();epoch++;if(bills.open)bills.close();
       state.entries = [];
       orders=[];absences=[];projectFilter.value="";filter.value="";render();
       state.loaded = false;
