@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
-import { del, get, put } from "@vercel/blob";
+import { del, get, put, list } from "@vercel/blob";
 
 import { requireAdmin, sendJson } from "../../lib/admin-auth.js";
-import { isWorklogId, isWorklogPhotoPath, WORKLOG_PHOTO_PREFIX } from "../../lib/worklog-store.js";
+import { readWorklog, isWorklogId, isWorklogPhotoPath, WORKLOG_PHOTO_PREFIX } from "../../lib/worklog-store.js";
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const CONTENT_TYPES = Object.freeze({
@@ -63,6 +63,56 @@ function safeFileName(value) {
   return decoded.replace(/[\r\n"\\/]/g, "").trim().slice(0, 120) || "현장사진";
 }
 
+const receiptRoot = "admin-receipts/v1/";
+const receiptPattern = /^(\d{4}-\d{2}-\d{2})\/([A-Za-z0-9_-]{8,80})\/([a-f0-9]{64})\/([A-Za-z0-9_-]{1,200})\.(\d{1,10})\.([a-f0-9-]{36})\.jpg$/;
+async function receipts(req,res,auth) {
+  const {user,config}=auth;
+  const actor=createHmac("sha256",config.sessionSecret).update(String(user.id)).digest("hex");
+  const canRead=m=>m && (user.role==="owner" || m[3]===actor);
+  const fail=(message,status=400)=>sendJson(res,status,{ok:false,message});
+  const q=req.query;
+  const day=String(q.day||"");
+  const entry=String(q.entryId||"");
+  res.setHeader("Cache-Control","private, no-store");
+  if(req.method==="GET" && q.key){
+    const key=String(q.key);
+    if(!canRead(receiptPattern.exec(key)))return fail("영수증을 찾을 수 없습니다.",404);
+    const file=await get(receiptRoot+key,{access:"private",useCache:false});
+    if(!file?.stream)return fail("영수증을 찾을 수 없습니다.",404);
+    res.setHeader("Content-Type","image/jpeg");
+    res.setHeader("X-Content-Type-Options","nosniff");
+    return Readable.fromWeb(file.stream).pipe(res);
+  }
+  if(req.method==="GET"){
+    const month=String(q.month||"");
+    if(!/^\d{4}-\d\d$/.test(month) && !(/^\d{4}-\d\d-\d\d$/.test(day)&&isWorklogId(entry)))return fail("날짜를 확인하세요.");
+    const prefix=receiptRoot+(month&&/^\d{4}-\d\d$/.test(month)?month+"-":day+"/"+entry+"/");
+    let cursor;const rows=[];
+    do{
+      const page=await list({prefix,cursor,limit:500});
+      for(const file of page.blobs){
+        const key=file.pathname.slice(receiptRoot.length);
+        const m=receiptPattern.exec(key);
+        if(canRead(m))rows.push({key,date:m[1],entry:m[2],author:Buffer.from(m[4],"base64url").toString(),amount:Number(m[5]),time:file.uploadedAt});
+      }
+      cursor=page.hasMore?page.cursor:undefined;
+    }while(cursor);
+    return sendJson(res,200,{ok:true,rows,owner:user.role==="owner"});
+  }
+  if(req.method!=="POST")return fail("지원하지 않는 요청입니다.",405);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!isWorklogId(entry))return fail("일정을 확인하세요.");
+  const work=await readWorklog(entry);
+  if(!work||day<work.date||day>(work.endDate||work.date)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)return fail("등록할 현장 일정을 다시 확인하세요.");
+  const amount=String(req.headers["x-amount"]||"0");
+  if(!/^\d{1,10}$/.test(amount))return fail("금액은 숫자로 입력해 주세요.");
+  const body=await readBinaryBody(req);
+  if(!matchesImageSignature(body,"image/jpeg"))return fail("영수증 사진을 확인하세요.");
+  const name=Buffer.from(String(user.name||"직원").slice(0,40)).toString("base64url");
+  const key=[day,entry,actor,name+"."+amount+"."+randomUUID()+".jpg"].join("/");
+  await put(receiptRoot+key,body,{access:"private",addRandomSuffix:false,allowOverwrite:false,contentType:"image/jpeg"});
+  return sendJson(res,200,{ok:true,key,date:day,entry,author:user.name,amount:Number(amount)});
+}
+
 export default async function handler(req, res) {
   const auth = await requireAdmin(req, res, "worklog");
   if (!auth) return;
@@ -70,6 +120,7 @@ export default async function handler(req, res) {
   const path = String(req.query?.path ?? "").trim();
 
   try {
+    if(req.query?.receipt==="1")return await receipts(req,res,auth);
     if (req.method === "GET") {
       if (!isWorklogPhotoPath(path)) {
         return sendJson(res, 404, { ok: false, message: "사진을 찾을 수 없습니다." });
