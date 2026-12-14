@@ -105,3 +105,11 @@ dialog button[hidden]{display:none!important}
 #sn-transfer output{background:#edf6f5;padding:10px;border-radius:10px}
 #sn-transfer a,#sn-transfer button:not([hidden]){display:block;box-sizing:border-box;width:100%;border:0;border-radius:10px;padding:13px;margin:8px 0;background:#087061;color:white;text-align:center;text-decoration:none;font-size:16px;font-weight:bold}
 #sn-transfer button[data-return]{background:#edf3f5;color:#163447}
+
+.sn-end-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.sn-end-tools button{font-weight:700;font-size:15px;min-height:44px;border:1px solid #b6d6d2;border-radius:9px;background:#edf8f6;color:#065a55;padding:5px}
+.sn-end-tools output,.sn-end-tools [data-include-end]{grid-column:1/-1;font-size:14px;line-height:1.6}
+.sn-end-tools output{color:#315461}
+.sn-end-tools output.warn{color:#a13813;font-weight:700}
+.sn-end-tools button:disabled{opacity:.45}
+#skip-days [data-days]{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;max-height:210px;overflow:auto}

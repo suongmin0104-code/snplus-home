@@ -539,7 +539,12 @@
           <input type="hidden" name="id" />
           <label class="worklog-field span-2"><span>일정·작업 제목 <b>*</b></span><input type="text" name="title" maxlength="120" required placeholder="예: 화성 현장 디자인난간 설치" /></label>
           <label class="worklog-field span-2"><span>시작일 <b>*</b></span><input type="date" name="date" required /></label>
-          <label class="worklog-field span-2"><span>종료일 · 하루면 생략</span><input type="date" name="endDate" /></label>
+          <label class="worklog-field span-2"><span>종료일</span><input type="date" name="endDate" /></label>
+          <div class="span-2 sn-end-tools">
+            <button type="button" data-end-shift="-1">−1일</button><button type="button" data-end-shift="1">+1일</button><button type="button" data-end-shift="7">+7일</button><button type="button" data-end-shift="0">하루만</button>
+            <output aria-live="polite" data-end-note></output>
+            <button type="button" data-include-end hidden>종료일도 작업일에 포함</button>
+          </div>
           <section id="skip-days" class="span-2" hidden style="padding:12px;background:#f0f7f7;border-radius:12px">
             <strong aria-live="polite"></strong>
             <p style="font-size:14px;margin:8px 0">비가 오거나 쉬는 날을 체크하세요. 주말에 일하면 해당 날짜의 체크를 풀어주세요.</p>

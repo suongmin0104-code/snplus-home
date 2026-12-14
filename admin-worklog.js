@@ -423,7 +423,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       if (field && typeof value !== "object") field.value = value ?? "";
     }
     form.elements.directClient.value=entry?clientOf(entry):fields.directClient.value||(["거래처 미지정","복수 거래처"].includes(filter.value)?"":filter.value);
-    form.elements.endDate.value=values.endDate&&values.endDate!==values.date?values.endDate:"";
+    form.elements.endDate.value=values.endDate||values.date;
     form.elements.endDate.min=values.date;
     choices=new Map();
     if(entry&&entry.endDate>entry.date){
@@ -443,7 +443,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   function openForm(entry = null) {
     fillForm(entry);
     dialog.showModal();
-    window.setTimeout(() => form.elements.namedItem("title")?.focus(), 50);
+    if(!entry)window.setTimeout(() => form.elements.namedItem("title")?.focus(), 50);
   }
 
   function closeForm() {
@@ -1158,19 +1158,36 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     }
   });
 
+  const endField=form.elements.endDate,startField=form.elements.date;
+  const endNote=form.querySelector("[data-end-note]"),includeEnd=form.querySelector("[data-include-end]");
+  function describeEnd(){
+    const a=startField.value,b=endField.value||a;
+    const excluded=omitted.includes(b),invalid=!a||b<a;
+    includeEnd.hidden=!excluded||invalid;
+    endNote.classList.toggle("warn",invalid||excluded);
+    endNote.textContent=invalid?"종료일은 시작일과 같거나 늦어야 합니다.":a===b?"하루 일정 · "+a:"종료일 "+b+(excluded?" · 작업 제외일이라 달력에 표시되지 않습니다.":" · 작업일 포함");
+  }
+  includeEnd.onclick=()=>{choices.set(endField.value,false);drawDays()};
+  form.querySelectorAll("[data-end-shift]").forEach(button=>button.onclick=()=>{
+    const a=startField.value,n=Number(button.dataset.endShift);
+    if(!a)return startField.reportValidity();
+    const next=n?addDays(endField.value||a,n):a;
+    endField.value=next<a?a:next;
+    drawDays();
+  });
   const skipBox=form.querySelector("#skip-days");
   let choices=new Map(), omitted=[];
   const weekend=d=>[0,6].includes(new Date(d).getUTCDay());
   function drawDays(){
     const a=form.elements.date.value,b=form.elements.endDate.value;
     omitted=[];skipBox.hidden=!a||!b||b<=a;
-    if(skipBox.hidden)return;
+    if(skipBox.hidden){describeEnd();return;}
     const grid=skipBox.querySelector("[data-days]"),head=skipBox.querySelector("strong");
     grid.replaceChildren();
     const days=[];
     for(let t=Date.parse(a);t<=Date.parse(b);t+=86400000)days.push(new Date(t).toISOString().slice(0,10));
     function count(){
-      omitted=days.filter(d=>choices.get(d));
+      omitted=days.filter(d=>choices.get(d));describeEnd();
       head.textContent="작업 "+(days.length-omitted.length)+"일 · 제외 "+omitted.length+"일";
     }
     const paint=[];
@@ -1189,8 +1206,12 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     skipBox.querySelector("[data-weekends]").onclick=()=>{days.forEach(d=>{if(weekend(d))choices.set(d,true)});paint.forEach(fn=>fn());count()};
     count();
   }
-  form.elements.date.onchange=()=>{form.elements.endDate.min=form.elements.date.value;drawDays()};
-  form.elements.endDate.onchange=drawDays;
+  startField.onchange=()=>{
+    const previous=endField.min;
+    if(!endField.value||endField.value===previous||endField.value<startField.value)endField.value=startField.value;
+    endField.min=startField.value;drawDays();
+  };
+  endField.oninput=endField.onchange=drawDays;
   photoInput.closest(".worklog-photo-field")?.insertAdjacentHTML("afterbegin",phoneOption);
   for(const picker of [photoInput,document.querySelector("#sn-album")]) picker.addEventListener("change",()=>{
     try{
@@ -1207,6 +1228,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     event.preventDefault();
     if(!form.reportValidity()||submitButton.disabled)return;
     if(state.preview)return showToast("미리보기에서는 저장하지 않습니다.");
+    drawDays();
     const payload=formPayload();
     if(!firstWork(payload))return showToast("작업일을 하루 이상 남겨주세요.");
     const url=fieldUrl("daily",payload.id);
@@ -1219,6 +1241,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     try{
       const photos=await originals(url,files,text);
       const result=await fetchJson("/api/admin/worklog",{method:"POST",body:JSON.stringify(payload)});
+      if((result.entry.endDate||result.entry.date)!==payload.endDate)throw Error("종료일이 반영되지 않았습니다.");
       saved=true;
       ignorePendingReload();
       if(!matches(result.entry)){filter.value="";projectFilter.value=result.entry.projectId||"";}
@@ -1231,7 +1254,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       clearPendingPhotos();
       dialog.close();
       if(!state.loaded)await reload();else render();
-      showToast(photos.length?"저장 완료 · 작업일지에서 원본 사진을 확인하세요.":"일정을 저장했습니다.");
+      showToast(photos.length?"저장 완료 · 작업일지에서 원본 사진을 확인하세요.":"저장 완료 · 종료일 "+payload.endDate);
     }catch(error){
       if(error.status===401)onUnauthorized?.();
       else window.alert((saved?"일정은 저장됐습니다. 사진 연결 실패 · ":"")+error.message+" · 다시 저장해 주세요.");
