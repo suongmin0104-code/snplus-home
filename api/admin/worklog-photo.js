@@ -84,6 +84,20 @@ async function receipts(req,res,auth) {
     return Readable.fromWeb(file.stream).pipe(res);
   }
   if(req.method==="GET"){
+    if(q.counts==="1"){
+      if(!/^\d{4}-\d\d-\d\d$/.test(day))return fail("날짜를 확인하세요.");
+      const counts=Object.create(null);
+      let cursor;
+      do{
+        const page=await list({prefix:receiptRoot+day+"/",cursor,limit:500});
+        for(const file of page.blobs){
+          const match=receiptPattern.exec(file.pathname.slice(receiptRoot.length));
+          if(canRead(match)&&match[1]===day)counts[match[2]]=(counts[match[2]]||0)+1;
+        }
+        cursor=page.hasMore?page.cursor:undefined;
+      }while(cursor);
+      return sendJson(res,200,{ok:true,counts});
+    }
     const month=String(q.month||"");
     if(!/^\d{4}-\d\d$/.test(month) && !(/^\d{4}-\d\d-\d\d$/.test(day)&&isWorklogId(entry)))return fail("날짜를 확인하세요.");
     const prefix=receiptRoot+(month&&/^\d{4}-\d\d$/.test(month)?month+"-":day+"/"+entry+"/");

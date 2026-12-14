@@ -288,7 +288,32 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     </article>`;
   }
 
+  let countRequest=0;
+  const billTotals=new Map();
+  function paintBillTotals(){
+    for(const button of list.querySelectorAll("[data-bill]")){
+      const n=billTotals.get(button.dataset.bill);
+      button.textContent="영수증 촬영 · 등록 내역"+(n?" "+n+"장":"");
+    }
+  }
+  function syncBillTotal(){
+    if(current.entryId && current.day===state.selectedDate){
+      billTotals.set(current.entryId,current.rows.length);
+      paintBillTotals();
+    }
+  }
+  async function refreshBillTotals(){
+    const version=++countRequest,day=state.selectedDate;
+    if(state.preview||!list.querySelector("[data-bill]"))return;
+    try{
+      const {counts}=await fetchJson(receiptApi+"&counts=1&day="+encodeURIComponent(day));
+      if(version!==countRequest||day!==state.selectedDate)return;
+      for(const [key,n] of Object.entries(counts))billTotals.set(key,Math.max(n,billTotals.get(key)||0));
+      paintBillTotals();
+    }catch(error){console.warn("영수증 수량 조회 실패",error.message)}
+  }
   function renderAgenda() {
+    billTotals.clear();
     const date = parseDate(state.selectedDate);
     selectedLabel.textContent = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" }).format(date);
     const entries = entriesForSelectedDate();
@@ -296,6 +321,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       ? entries.map(entryMarkup).join("")
       : `<div class="worklog-empty"><i data-lucide="calendar-check-2"></i><strong>등록된 일정이 없습니다.</strong><span>선택한 날짜에 현장 작업이나 할 일을 추가하세요.</span></div>`;
     refreshIcons();
+    refreshBillTotals();
   }
 
   function render() {
@@ -771,7 +797,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     clearBill();
     const day=state.selectedDate,month=dateKey(state.visibleMonth).slice(0,7);
     const url=receiptApi+(entry?"&day="+day+"&entryId="+encodeURIComponent(entry.id):"&month="+month);
-    current={url,rows:[]};
+    current={url,rows:[],entryId:entry?.id,day};
     billEl("title").textContent=entry?"영수증 등록":month+" 영수증";
     billEl("info").textContent=entry?day+" · "+entry.title+" · 로그인한 전 직원이 영수증을 볼 수 있습니다.":"사진을 누르면 크게 볼 수 있습니다.";
     billEl("new").hidden=!entry;
@@ -781,7 +807,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     try{
       const data=await fetchJson(url);
       if(token!==epoch)return;
-      current.rows=data.rows;
+      current.rows=data.rows;syncBillTotal();
       drawBills();billEl("status").textContent="";
     }catch(error){if(token===epoch)billEl("status").textContent=error.message;}
   }
@@ -814,7 +840,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     try{
       const row=await fetchJson(current.url,{method:"POST",headers:{"Content-Type":"image/jpeg","X-Amount":amount},body:draft.blob});
       if(token!==epoch)return;
-      current.rows.unshift(row);clearBill();drawBills();
+      current.rows.unshift(row);syncBillTotal();clearBill();drawBills();
       billEl("status").textContent="영수증을 저장했습니다.";
     }catch(e){if(token===epoch)billEl("status").textContent=e.message+" · 저장 내역을 확인한 뒤 다시 시도하세요.";}
     finally{lockBill(false);}
