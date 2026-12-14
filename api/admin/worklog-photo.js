@@ -68,7 +68,7 @@ const receiptPattern = /^(\d{4}-\d{2}-\d{2})\/([A-Za-z0-9_-]{8,80})\/([a-f0-9]{6
 async function receipts(req,res,auth) {
   const {user,config}=auth;
   const actor=createHmac("sha256",config.sessionSecret).update(String(user.id)).digest("hex");
-  const canRead=m=>m && (user.role==="owner" || m[3]===actor);
+  const canRead=m=>Boolean(m && user.status==="active");
   const fail=(message,status=400)=>sendJson(res,status,{ok:false,message});
   const q=req.query;
   const day=String(q.day||"");

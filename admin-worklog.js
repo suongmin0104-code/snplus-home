@@ -717,12 +717,12 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     bills.querySelectorAll("button,input").forEach(el=>el.disabled=v);
   }
   function drawBills(){
-    const {rows,owner}=current;
+    const {rows}=current;
     const box=billEl("list");
     box.replaceChildren();
     const sum=rows.reduce((n,x)=>n+x.amount,0);
     const total=document.createElement("p");
-    total.textContent=(owner?"전체":"내 영수증")+" "+rows.length+"장 · 입력 금액 합계 "+sum.toLocaleString("ko-KR")+"원";
+    total.textContent="전체 영수증"+" "+rows.length+"장 · 입력 금액 합계 "+sum.toLocaleString("ko-KR")+"원";
     box.append(total);
     for(const r of rows.sort((a,b)=>b.date.localeCompare(a.date)||a.author.localeCompare(b.author,"ko"))){
       const link=document.createElement("a");
@@ -740,9 +740,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     clearBill();
     const day=state.selectedDate,month=dateKey(state.visibleMonth).slice(0,7);
     const url=receiptApi+(entry?"&day="+day+"&entryId="+encodeURIComponent(entry.id):"&month="+month);
-    current={url,rows:[],owner:false};
+    current={url,rows:[]};
     billEl("title").textContent=entry?"영수증 등록":month+" 영수증";
-    billEl("info").textContent=entry?day+" · "+entry.title+" · 본인과 총책임자만 열람할 수 있습니다.":"사진을 누르면 크게 볼 수 있습니다.";
+    billEl("info").textContent=entry?day+" · "+entry.title+" · 로그인한 전 직원이 영수증을 볼 수 있습니다.":"사진을 누르면 크게 볼 수 있습니다.";
     billEl("new").hidden=!entry;
     billEl("list").replaceChildren();
     billEl("status").textContent="조회 중…";
@@ -750,7 +750,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     try{
       const data=await fetchJson(url);
       if(token!==epoch)return;
-      current.rows=data.rows;current.owner=data.owner;
+      current.rows=data.rows;
       drawBills();billEl("status").textContent="";
     }catch(error){if(token===epoch)billEl("status").textContent=error.message;}
   }
