@@ -557,7 +557,15 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const input=(label,key,type="text",value="",attrs="")=>'<label>'+label+'<input name="'+key+'" type="'+type+'" value="'+esc(value)+'" '+attrs+'></label>';
     const dateInput=(label,value=day)=>input(label,"day","date",value,"required");
     const note=label=>'<label>'+label+'<textarea name="text" rows="2" maxlength="2000"></textarea></label>';
-    const action=(kind,fields,label,media=false)=>'<form data-kind="'+kind+'">'+fields+(media?'<div class="field-actions"><label>바로 촬영<input hidden type="file" accept="image/*" capture="environment"></label><label>'+(order?'도면 · PDF':'앨범 선택')+'<input hidden type="file" accept="image/*'+(order?',application/pdf':'')+'" multiple></label></div><small>원본 저장 · 한 번에 50개 · 파일당 30MB</small><div class="pending"></div>':'')+'<output role="status"></output><button class="primary-button">'+label+'</button></form>';
+    const captureIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>';
+    const albumIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4 5"/></svg>';
+    const mediaPicker=(inbound?'<div class="media-caption">거래명세서 또는 제품 사진</div>':'')+
+      '<div class="media-buttons"><button type="button" data-pick="camera">'+captureIcon+'바로 촬영</button>'+
+      '<button type="button" data-pick="album">'+albumIcon+(order?'도면 · PDF':'앨범 선택')+'</button></div>'+
+      '<input hidden data-source="camera" type="file" accept="image/*" capture="environment">'+
+      '<input hidden data-source="album" type="file" accept="image/*'+(order?',application/pdf':'')+'" multiple>'+
+      '<small>원본 저장 · 한 번에 50개 · 파일당 30MB</small><div class="pending"></div>';
+    const action=(kind,fields,label,media=false)=>'<form data-kind="'+kind+'">'+fields+(media?mediaPicker:'')+'<output role="status"></output><button class="primary-button">'+label+'</button></form>';
     const attach=r=>'<div class="field-pics">'+r.photos.map(f=>{
       const src=url+"&record="+r.id+"&file="+f.id;
       return '<div><a target="_blank" rel="noopener" href="'+esc(src)+'">'+(f.type==="application/pdf"?"PDF 도면":'<img loading="lazy" alt="'+esc(f.name)+'" src="'+esc(src)+'">')+'</a><a href="'+esc(src)+'&amp;download=1" download>원본 받기</a></div>';
@@ -583,7 +591,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         const count=records.filter(x=>x.parent===r.id&&x.kind==="received").length;
         return '<option value="'+esc(r.id)+'">'+esc([reply?.day||r.day,r.vendor,r.text.slice(0,45),count?"입고 "+count+"회":""].filter(Boolean).join(" · "))+'</option>';
       }).join("");
-      html=action("inbound",dateInput("입고일")+(requests.length?'<label>발주 연결 (선택)<select name="parent"><option value="">발주 없이 바로 입고</option>'+options+'</select></label>':"")+input("거래처 (선택)","vendor")+note("입고 품목 · 검수 내용 (사진만 등록 가능)"),"입고 저장",true);
+      html=action("inbound",dateInput("입고일")+(requests.length?'<label>발주 연결 (선택)<select name="parent"><option value="">발주 없이 바로 입고</option>'+options+'</select></label>':"")+input("거래처 (선택)","vendor"),"입고 저장",true);
     }
     if(dispatch)html=action("dispatch",dateInput("출고일")+input("도면번호 (선택)","drawing"),"출고 사진 저장",true);
     if(order)html=action("order",input("거래처","vendor","text","","required")+note("발주 품목 · 요청 사항")+dateInput("입고 요청일")+'<label>관련 일정<select name="entry"><option value="">선택 안 함</option>'+state.entries.slice().reverse().map(t=>'<option value="'+esc(t.id)+'" '+(entry===t.id?"selected":"")+'>'+esc(t.date+" "+t.title)+'</option>').join("")+'</select></label>',"발주 등록",true);
@@ -651,11 +659,20 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     body.querySelectorAll("[data-history]").forEach(b=>b.onclick=()=>{if(!working)toolsOpen(area,entry,b.dataset.history)});
     body.querySelectorAll("form").forEach(f=>{
       const files=[],out=f.querySelector("output");
+      f.querySelectorAll("button[data-pick]").forEach(button=>{
+        button.onclick=()=>f.querySelector('[data-source="'+button.dataset.pick+'"]').click();
+      });
       function refresh(){
         const list=f.querySelector(".pending");
         list.replaceChildren();
         files.forEach((file,i)=>{
-          const b=document.createElement("button");b.type="button";b.textContent=file.name+" ×";b.onclick=()=>{files.splice(i,1);refresh()};list.append(b);
+          const b=document.createElement("button");b.type="button";b.textContent=file.name+" ×";
+          if(file.type.startsWith("image/")){
+            const img=document.createElement("img"),src=URL.createObjectURL(file);
+            img.onload=img.onerror=()=>URL.revokeObjectURL(src);
+            img.alt="선택 사진";img.src=src;b.prepend(img);
+          }
+          b.onclick=()=>{files.splice(i,1);refresh()};list.append(b);
         });
       }
       f.querySelectorAll("[type=file]").forEach(el=>el.onchange=()=>{
@@ -666,6 +683,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         ev.preventDefault();
         if(working)return;
         const record={day,kind:f.dataset.kind,...Object.fromEntries(new FormData(f))};
+        if(inbound&&!files.length){out.textContent="거래명세서 또는 제품 사진을 촬영하거나 앨범에서 선택하세요.";return;}
         if(inbound&&record.parent)record.kind="received";
         working=true;pane.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=true);
         try{
