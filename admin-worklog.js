@@ -128,9 +128,51 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
 
   const filter=document.querySelector("#sn-filter");
   const clientName=e=>clientOf(e)||"거래처 미지정";
-  const matches=e=>!filter.value||clientName(e)===filter.value;
+  const projectFilter=document.querySelector("#project-select");
+  const projects=()=>[...new Map(state.entries.filter(x=>x.projectId).map(x=>[x.projectId,x.projectName])).entries()];
+  const projectOptions=()=>projects().map(([id,name])=>new Option(name+" · "+id.slice(0,8),id));
+  const matches=e=>(!filter.value||clientName(e)===filter.value)&&(!projectFilter.value||projectFilter.value===e.projectId);
+  projectFilter.onchange=()=>{filter.value="";render();document.querySelector("#project-chart").open=!!projectFilter.value};
+  let orders=[],absences=[];
+  function drawChart(){
+    const chart=document.querySelector("#project-chart");
+    const items=state.entries.filter(e=>matches(e)&&(projectFilter.value||inMonth(e,dateKey(state.visibleMonth).slice(0,7))));
+    const first=items.map(e=>e.date).sort()[0],last=items.map(e=>e.endDate||e.date).sort().at(-1);
+    const done=items.filter(e=>e.progress==="완료").length;
+    chart.querySelector("summary").textContent=(projectFilter.value?"전체 공정표":"월간 공정표")+" · "+done+"/"+items.length+"건 완료"+(items.length?" · "+Math.round(done*100/items.length)+"%":"");
+    const box=chart.querySelector("div");box.replaceChildren();
+    for(const item of items){
+      const b=document.createElement("button");
+      b.type="button";b.textContent=[item.phase,item.title,item.progress].filter(Boolean).join(" · ");
+      const pre=items.find(e=>e.id===item.beforeId);
+      const info=document.createElement("small");
+      info.textContent=[item.date+" ~ "+(item.endDate||item.date),item.workers,pre&&"선행 "+pre.title,pre&&(pre.endDate||pre.date)>item.date&&"일정 검토 필요"].filter(Boolean).join(" · ");
+      const bar=document.createElement("i"),span=Date.parse(last)-Date.parse(first)+86400000;
+      bar.style.marginLeft=(Date.parse(item.date)-Date.parse(first))*100/span+"%";
+      bar.style.width=(Date.parse(item.endDate||item.date)-Date.parse(item.date)+86400000)*100/span+"%";
+      if(item.progress==="지연")bar.style.background="#bd4c22";
+      if(spans(item,state.selectedDate))b.className="chosen";
+      b.append(info,bar);b.onclick=()=>{state.selectedDate=item.date;state.visibleMonth=parseDate(item.date);state.visibleMonth.setDate(1);render();openForm(item)};
+      box.append(b);
+    }
+    const notices=document.querySelector("#field-alerts");notices.replaceChildren();
+    function notify(message){const el=document.createElement("p");el.textContent=message;notices.append(el)}
+    for(const r of orders.filter(x=>x.kind==="order")){
+      const latest=orders.find(x=>x.parent===r.id);
+      const linked=items.find(x=>x.id===r.entry);
+      if(!latest||latest.kind!=="reply"||(!linked&&(projectFilter.value||filter.value||!inMonth({date:latest.day},dateKey(state.visibleMonth).slice(0,7)))))continue;
+      notify([r.vendor,linked?.title,"입고 예정 "+latest.day,latest.day!==r.day?"요청일 "+r.day+"에서 변경 · 후속 일정 검토":""].filter(Boolean).join(" · "));
+    }
+    for(const r of absences.filter(x=>x.kind==="leave"&&x.day<=state.selectedDate&&x.end>=state.selectedDate)){
+      const review=absences.some(x=>x.parent===r.id);
+      notify(r.name+" · "+state.selectedDate+" 휴무 "+(review?"확인":"신청")+" · "+r.reason);
+    }
+  }
   const groupBox=document.querySelector("#sn-groups");
   function renderClients(){
+    const selectedProject=projectFilter.value;
+    projectFilter.replaceChildren(new Option("전체 프로젝트",""),...projectOptions());
+    projectFilter.value=selectedProject;
     const previous=filter.value;
     const clients=[...new Set(state.entries.map(clientName))].sort((a,b)=>a.localeCompare(b,"ko"));
     filter.replaceChildren(new Option("전체 거래처",""),...clients.map(n=>new Option(n,n)));
@@ -190,7 +232,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const first = new Date(year, month, 1);
     const start = new Date(year, month, 1 - first.getDay());
     const today = todayKey();
-    renderClients();
+    renderClients();drawChart();
     const shown=state.entries.filter(matches);
 
     monthLabel.textContent = `${year}년 ${month + 1}월`;
@@ -205,7 +247,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       if (key === today) classes.push("is-today");
       const eventMarkup = entries.slice(0, 3).map((entry) => `<span>${escapeHtml(entry.title)}</span>`).join("");
       const more = entries.length > 3 ? `<small class="worklog-more-count">+${entries.length - 3}</small>` : "";
-      const label = `${year}년 ${date.getMonth() + 1}월 ${date.getDate()}일, 일정 ${entries.length}건`;
+      const label = `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일, 일정 ${entries.length}건`;
       return `<button class="${classes.join(" ")}" type="button" data-worklog-date="${key}" role="gridcell" aria-label="${label}"><span class="worklog-day-number">${date.getDate()}</span><span class="worklog-day-events">${eventMarkup}</span>${more}</button>`;
     }).join("");
   }
@@ -216,11 +258,11 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       return `<a href="${url}" target="_blank" rel="noopener" aria-label="${escapeHtml(entry.title)} 사진 ${index + 1}"><img src="${url}" alt="" loading="lazy" decoding="async" /></a>`;
     }).join("");
     const photoCount = entry.photos?.length ? `<span><i data-lucide="image"></i>${entry.photos.length}장</span>` : "";
-    const site = entry.site ? `<span><i data-lucide="map-pin"></i>${escapeHtml(entry.site)}</span>` : "";
+    const site = entry.site && entry.site!==clientName(entry) ? `<span><i data-lucide="map-pin"></i>${escapeHtml(entry.site)}</span>` : "";
     const workers = entry.workers ? `<span><i data-lucide="users"></i>${escapeHtml(entry.workers)}</span>` : "";
 
     return `<article class="worklog-entry-card">
-      <div><h3>${escapeHtml(entry.title)}</h3></div>
+      <div><h3>${escapeHtml(entry.title)}</h3><small>${escapeHtml([entry.projectName,entry.phase,entry.progress].filter(Boolean).join(" · "))}</small></div>
       <button class="icon-button" type="button" data-worklog-edit="${entry.id}" aria-label="일정 수정" title="수정"><i data-lucide="pencil"></i></button>
       <div class="worklog-entry-meta"><span><i data-lucide="clipboard-list"></i>${escapeHtml(clientName(entry))}${entry.prime?" · 원청 "+escapeHtml(entry.prime):""}${entry.endDate&&entry.endDate!==entry.date?" · "+escapeHtml(entry.date+" ~ "+entry.endDate):""}</span>${site}${workers}${photoCount}<button type="button" data-worklog-ics="${entry.id}">캘린더 추가</button></div>
       ${photos ? `<div class="worklog-entry-photos">${photos}</div>` : ""}
@@ -271,6 +313,11 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       renderCalendar();
       renderAgenda();
       updateStats(payload.summary);
+      for(const area of ["order","leave"])fetchJson("/api/admin/worklog?field="+area).then(result=>{
+        if(requestId!==state.loadRequest)return;
+        if(area==="order")orders=result.records||[];else absences=result.records||[];
+        drawChart();
+      }).catch(()=>{});
       if (notify) showToast("업무일지를 새로 확인했습니다.");
     } catch (error) {
       if (requestId !== state.loadRequest) return;
@@ -302,6 +349,20 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   function fillForm(entry = null) {
     clearPendingPhotos();
     form.reset();
+    const fields=form.elements;
+    fields.projectId.replaceChildren(new Option("선택 안 함",""),new Option("＋ 새 프로젝트","new"),...projectOptions());
+    fields.projectId.value=entry?.projectId||projectFilter.value||"";
+    const syncProject=()=>{
+      const id=fields.projectId.value;
+      document.querySelector("#new-project-label").hidden=id!=="new";
+      fields.newProject.required=id==="new";
+      fields.beforeId.replaceChildren(new Option("없음",""),...state.entries.filter(e=>id&&e.projectId===id&&e.id!==entry?.id).map(e=>new Option(e.title+" · "+e.date,e.id)));
+      const ref=state.entries.find(e=>id&&e.projectId===id);
+      if(!entry&&ref&&!fields.directClient.value)fields.directClient.value=clientOf(ref);
+    };
+    fields.projectId.onchange=syncProject;
+    form.querySelector(".sn-project-form").open=!!fields.projectId.value;
+    syncProject();
     const values = entry || {
       id: newId(),
       title: "",
@@ -317,7 +378,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const field = form.elements.namedItem(key);
       if (field && typeof value !== "object") field.value = value ?? "";
     }
-    form.elements.directClient.value=entry?clientOf(entry):(["거래처 미지정","복수 거래처"].includes(filter.value)?"":filter.value);
+    form.elements.directClient.value=entry?clientOf(entry):fields.directClient.value||(["거래처 미지정","복수 거래처"].includes(filter.value)?"":filter.value);
     form.elements.endDate.value=values.endDate&&values.endDate!==values.date?values.endDate:"";
     form.elements.endDate.min=values.date;
     state.formPhotos = [...(values.photos || [])];
@@ -382,10 +443,14 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
 
   function formPayload() {
     const data = new FormData(form);
+    const id=data.get("projectId");
     return {
       id: String(data.get("id") || ""),
       title: String(data.get("title") || "").trim(),
       date: String(data.get("date") || ""),
+      projectId:id==="new"?newId():id,
+      projectName:id==="new"?String(data.get("newProject")).trim():(new Map(projects()).get(id)||""),
+      phase:data.get("phase"),progress:data.get("progress"),beforeId:data.get("beforeId"),
       endDate:String(data.get("endDate")||data.get("date")),
       directClient:String(data.get("directClient")||"").trim(),
       prime:String(data.get("prime")||"").trim(),
@@ -484,6 +549,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     try{data=await fetchJson(url)}catch(e){if(token===screen)body.textContent=e.message;return}
     if(token!==screen)return;
     const records=data.records;
+    if(order)orders=records;if(leave)absences=records;if(order||leave)drawChart();
     const relevant=daily?records.filter(r=>r.day===day):records;
     const people=[...new Map(relevant.filter(r=>r.kind==="work").map(r=>[r.actor,r.name])).values()];
     const check=relevant.find(r=>r.kind==="crew");
@@ -771,7 +837,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const result=await fetchJson("/api/admin/worklog",{method:"POST",body:JSON.stringify(payload)});
       saved=true;
       ignorePendingReload();
-      if(!matches(result.entry))filter.value="";
+      if(!matches(result.entry)){filter.value="";projectFilter.value=result.entry.projectId||"";}
       if(!spans(result.entry,state.selectedDate))state.selectedDate=result.entry.date;
       state.visibleMonth=parseDate(state.selectedDate);state.visibleMonth.setDate(1);
       result.entry.dailyPhotos=state.entries.find(e=>e.id===payload.id)?.dailyPhotos||0;
@@ -829,7 +895,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       ignorePendingReload();
       toolsClose();epoch++;if(bills.open)bills.close();
       state.entries = [];
-      filter.value="";render();
+      orders=[];absences=[];projectFilter.value="";filter.value="";render();
       state.loaded = false;
       clearPendingPhotos();
       if (dialog.open) dialog.close();

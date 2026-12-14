@@ -16,7 +16,7 @@
     <link rel="manifest" href="/admin.webmanifest?v=0.12.2" />
     <link rel="stylesheet" href="./admin.css?v=0.12.2" />
     <link rel="stylesheet" href="./admin-operations.css?v=0.12.2" />
-    <script type="module" src="./admin.js?v=0.15.0"></script>
+    <script type="module" src="./admin.js?v=0.15.1"></script>
   <style>
 .sn-month{background:white;border:1px solid #d5e4e3;padding:14px;border-radius:14px;margin:12px 0;color:#143038}
 .sn-month label{display:flex;align-items:center;gap:12px;font-weight:700}
@@ -54,6 +54,8 @@
 .field-pics a{display:block;font-size:14px}
 .field-pics img{width:100%;height:108px;object-fit:contain}
 .sn-work-btn{background:#066f64;color:white;margin:8px 0}
+#new-project-label[hidden]{display:none!important}.sn-project-form summary{color:#086859;font-weight:bold;padding:12px 0;cursor:pointer}.sn-project-form label{margin:10px 0}
+#project-chart button.chosen{background:#e8f6f2}#project-chart i{display:block;background:#168478;height:8px;border-radius:6px;margin-top:8px}#field-alerts p{color:#884712;background:#fff5e4;border-radius:8px;padding:8px;font-size:14px}
 </style></head>
   <body data-auth-state="loading">
     <a class="skip-link" href="#admin-main">본문으로 바로가기</a>
@@ -354,7 +356,7 @@
             </div>
 
             <div class="field-actions"><button type="button" data-tools="order">발주 · 입고</button><button type="button" data-tools="leave">휴가 · 근무</button><button type="button" id="bill-month">월별 영수증</button></div><div class="sn-month"><label>직접 거래처 <select id="sn-filter"><option value="">전체 거래처</option></select></label><details><summary id="sn-count">월별 현황</summary><div id="sn-groups"></div></details></div>
-          <div class="worklog-layout">
+          <div class="sn-month"><label>프로젝트<select id="project-select"><option value="">전체 프로젝트</option></select></label><div id="field-alerts"></div></div><div class="worklog-layout">
               <section class="worklog-calendar-panel" aria-labelledby="worklog-month-label">
                 <header class="worklog-calendar-head">
                   <div>
@@ -378,6 +380,7 @@
                 </div>
               </section>
             </div>
+          <details class="sn-month" id="project-chart"><summary>전체 공정표</summary><div></div></details>
           </section>
 
           <section class="module-view" data-module-view="templates" aria-labelledby="templates-title">
@@ -581,6 +584,13 @@
           <label class="worklog-field span-2"><span>일정·작업 제목 <b>*</b></span><input type="text" name="title" maxlength="120" required placeholder="예: 화성 현장 디자인난간 설치" /></label>
           <label class="worklog-field span-2"><span>시작일 <b>*</b></span><input type="date" name="date" required /></label>
           <input type="hidden" name="category" value="field" />
+          <details class="span-2 sn-project-form"><summary>프로젝트 연결 · 공정 · 진행 상태</summary>
+          <label class="worklog-field"><span>프로젝트</span><select name="projectId"></select></label>
+          <label class="worklog-field" id="new-project-label"><span>새 프로젝트 이름</span><input type="text" name="newProject" maxlength="100"></label>
+          <label class="worklog-field"><span>공정</span><select name="phase"><option value="">일반 작업</option><option>실측</option><option>발주</option><option>제작</option><option>출고</option><option>현장 입고</option><option>시공</option><option>검수</option></select></label>
+          <label class="worklog-field"><span>진행 상태</span><select name="progress"><option>예정</option><option>진행 중</option><option>완료</option><option>지연</option></select></label>
+          <label class="worklog-field"><span>선행 일정</span><select name="beforeId"></select></label>
+          </details>
           <label class="worklog-field"><span>종료일 · 하루면 생략</span><input type="date" name="endDate" /></label>
           <label class="worklog-field"><span>직접 거래처 · 일을 준 곳</span><input name="directClient" type="text" maxlength="100" list="sn-client-options" placeholder="선택 또는 직접 입력" /></label>
           <datalist id="sn-client-options"></datalist>
