@@ -616,7 +616,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(button)showPhoto(button.querySelector("img").src);
   });
   function gallery(items){
-    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:10px">'+items.map(({src,name,download,author},i)=>
+    return '<div class="sn-shots">'+items.map(({src,name,download,author},i)=>
       '<div style="min-width:0"><button type="button" data-view-photo style="display:block;padding:0;width:100%;overflow:hidden;border:1px solid #c3d9d8;background:#edf5f5;color:#096559;border-radius:12px"><img loading="'+(i<2?'eager':'lazy')+'" style="display:block;width:100%;height:168px;object-fit:contain" src="'+esc(src)+'" alt="'+esc(name||"현장사진")+'"><span style="display:block;padding:9px">'+(author?esc(author)+' · ':'')+'눌러서 확대</span></button><a style="display:block;text-align:center;padding:10px;color:#246079" href="'+esc(download)+'" download>원본 받기</a></div>'
     ).join("")+'</div>';
   }
@@ -662,7 +662,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const action=(kind,fields,label,media=false)=>'<form data-kind="'+kind+'">'+fields+(media?mediaPicker:'')+'<output role="status"></output><button class="primary-button">'+label+'</button></form>';
     const attach=r=>'<div class="field-pics">'+r.photos.map(f=>{
       const src=url+"&record="+r.id+"&file="+f.id;
-      return '<div><a target="_blank" rel="noopener" href="'+esc(src)+'">'+(f.type==="application/pdf"?"PDF 도면":'<img loading="lazy" alt="'+esc(f.name)+'" src="'+esc(src)+'">')+'</a><a href="'+esc(src)+'&amp;download=1" download>원본 받기</a></div>';
+      return '<div><a target="_blank" rel="noopener" href="'+esc(src)+'">'+(f.type==="application/pdf"?"PDF 도면":'<img loading="lazy" alt="'+esc(f.name)+'" src="'+esc(src)+'&amp;preview=1">')+'</a><a href="'+esc(src)+'&amp;download=1" download>원본 받기</a></div>';
     }).join("")+'</div>';
     const parent=id=>'<input type="hidden" name="parent" value="'+esc(id)+'">';
     const today=todayKey();
@@ -715,7 +715,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(daily){
       const shots=relevant.flatMap(r=>(r.photos||[]).filter(f=>f.type!=="application/pdf").map(f=>{
         const src=url+"&record="+r.id+"&file="+f.id;
-        return {src,name:f.name,author:r.name,download:src+"&download=1"};
+        return {src:src+"&preview=1",name:f.name,author:r.name,download:src+"&download=1"};
       }));
       const old=(task.photos||[]).map(f=>({src:photoUrl(f),name:f.name,download:photoUrl(f)}));
       const pictures=(shots.length?'<h4>'+esc(day)+' 현장사진 '+shots.length+'장</h4>'+gallery(shots):"")+

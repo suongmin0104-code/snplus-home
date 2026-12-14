@@ -23,7 +23,9 @@
   },
   "dependencies": {
     "@vercel/blob": "^2.3.0",
+    "heic-decode": "2.1.0",
     "html2canvas": "^1.4.1",
+    "jpeg-js": "0.4.4",
     "jspdf": "^4.2.1",
     "lucide": "^1.24.0"
   }
