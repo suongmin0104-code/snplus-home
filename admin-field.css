@@ -92,3 +92,8 @@
 #sn-fill-price button:disabled{opacity:.5}
 .sn-price-button{width:100%;justify-content:center}
 dialog button[hidden]{display:none!important}
+
+#field-tools .sn-phone-copy,#sn-bills .sn-phone-copy,.worklog-photo-field .sn-phone-copy{display:flex;gap:10px;align-items:center;padding:10px;background:#eef8f7;color:#104b48;border-radius:10px;font-weight:700;font-size:15px;margin:8px 0;cursor:pointer}
+.sn-phone-copy small{display:block;font-weight:400;font-size:12px;margin-top:4px}
+#field-tools .sn-phone-copy input,#sn-bills .sn-phone-copy input,.worklog-photo-field .sn-phone-copy input{width:21px;height:21px;min-width:21px;min-height:21px;accent-color:#087266}
+.sn-phone-link{display:block;text-align:center;background:#def6ed;color:#06473d;text-decoration:none;border-radius:9px;padding:12px;margin:6px 0;font-weight:bold}

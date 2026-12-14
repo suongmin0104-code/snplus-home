@@ -584,6 +584,17 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     return photos;
   }
   const postRecord=(url,body)=>fetchJson(url,{method:"POST",body:JSON.stringify(body)});
+  const phoneOption='<label class="sn-phone-copy"><input type="checkbox" data-phone-copy><span>바로 촬영 시 휴대폰에도 저장<small>다운로드 폴더에 원본 저장 · 앨범 선택은 제외</small></span></label>';
+  function keepCameraCopy(input,file,scope){
+    if(!file||!input.hasAttribute("capture")||!scope?.querySelector("[data-phone-copy]")?.checked||!file.type.startsWith("image/"))return;
+    const href=URL.createObjectURL(file);
+    const link=document.createElement("a");
+    link.href=href;
+    const ext=({jpeg:"jpg",heic:"heic",heif:"heif",png:"png",webp:"webp",avif:"avif"})[file.type.slice(6)]||"jpg";
+    link.download="SN_"+Date.now()+"."+ext;
+    scope.append(link);
+    try{link.click()}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(href),60000)}
+  }
   const viewer=document.createElement("dialog");
   viewer.setAttribute("aria-label","현장사진 확대");
   viewer.style.cssText="background:#102531;color:white;padding:12px;border:0;border-radius:14px;width:min(96vw,980px);max-width:96vw;margin:auto;box-sizing:border-box";
@@ -601,12 +612,24 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   viewer.onclose=()=>large.removeAttribute("src");
   large.onload=()=>viewer.querySelector("p").textContent="";
   large.onerror=()=>{if(viewer.open)viewer.querySelector("p").textContent="사진을 열 수 없습니다. 원본 받기를 이용해 주세요."};
-  function showPhoto(src,label="현장사진",receipt=null){
+  const phoneLink=document.createElement("a");
+  phoneLink.className="sn-phone-link";phoneLink.textContent="휴대폰에 사진 저장";
+  phoneLink.onclick=()=>{viewer.querySelector("p").textContent="휴대폰의 다운로드 폴더를 확인하세요."};
+  viewer.querySelector("div").after(phoneLink);
+  function showPhoto(src,label="현장사진",receipt=null,fileName=""){
     viewerPrice.hidden=!(receipt?.canFill&&!receipt.amount);
     viewerPrice.onclick=()=>editPrice(receipt);
     viewer.querySelector("strong").textContent=label;viewer.setAttribute("aria-label",label+" 확대");large.alt=label;
     scalePhoto(false);
     viewer.querySelector("p").textContent="사진 불러오는 중…";
+    phoneLink.href=src;
+    phoneLink.download="SN_"+Date.now()+".jpg";
+    if(fileName||!src.startsWith("blob:")){
+      const key=new URLSearchParams(src.split("?")[1]||"").get("key")||"";
+      const type=(key||fileName).split(".").pop().toLowerCase();
+      const ext=["png","webp","avif"].includes(type)?type:"jpg";
+      phoneLink.download="SN_"+Date.now()+"."+ext;
+    }
     large.src=src;
     viewer.showModal();
   }
@@ -616,11 +639,11 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   });
   pane.addEventListener("click",event=>{
     const button=event.target.closest("[data-view-photo]");
-    if(button)showPhoto(button.querySelector("img").src);
+    if(button){const img=button.querySelector("img");showPhoto(img.src,"현장사진",null,img.alt)}
   });
   function gallery(items){
     return '<div class="sn-shots">'+items.map(({src,name,download,author},i)=>
-      '<div style="min-width:0"><button type="button" data-view-photo style="display:block;padding:0;width:100%;overflow:hidden;border:1px solid #c3d9d8;background:#edf5f5;color:#096559;border-radius:12px"><img loading="'+(i<2?'eager':'lazy')+'" style="display:block;width:100%;height:168px;object-fit:contain" src="'+esc(src)+'" alt="'+esc(name||"현장사진")+'"><span style="display:block;padding:9px">'+(author?esc(author)+' · ':'')+'눌러서 확대</span></button><a style="display:block;text-align:center;padding:10px;color:#246079" href="'+esc(download)+'" download>원본 받기</a></div>'
+      '<div style="min-width:0"><button type="button" data-view-photo style="display:block;padding:0;width:100%;overflow:hidden;border:1px solid #c3d9d8;background:#edf5f5;color:#096559;border-radius:12px"><img loading="'+(i<2?'eager':'lazy')+'" style="display:block;width:100%;height:168px;object-fit:contain" src="'+esc(src)+'" alt="'+esc(name||"현장사진")+'"><span style="display:block;padding:9px">'+(author?esc(author)+' · ':'')+'눌러서 확대</span></button><a style="display:block;text-align:center;padding:10px;color:#246079" href="'+esc(download)+'" download>휴대폰에 원본 저장</a></div>'
     ).join("")+'</div>';
   }
   function toolsClose(){
@@ -657,7 +680,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const captureIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>';
     const albumIcon='<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 4 5"/></svg>';
     const mediaPicker=(inbound?'<div class="media-caption">거래명세서 또는 제품 사진</div>':dispatch?'<div class="media-caption">출고 제품 사진</div>':'')+
-      '<div class="media-buttons"><button type="button" data-pick="camera">'+captureIcon+'바로 촬영</button>'+
+      phoneOption+'<div class="media-buttons"><button type="button" data-pick="camera">'+captureIcon+'바로 촬영</button>'+
       '<button type="button" data-pick="album">'+albumIcon+(order?'도면 · PDF':'앨범 선택')+'</button></div>'+
       '<input hidden data-source="camera" type="file" accept="image/*" capture="environment">'+
       '<input hidden data-source="album" type="file" accept="image/*'+(order?',application/pdf':'')+'" multiple>'+
@@ -665,7 +688,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const action=(kind,fields,label,media=false)=>'<form data-kind="'+kind+'">'+fields+(media?mediaPicker:'')+'<output role="status"></output><button class="primary-button">'+label+'</button></form>';
     const attach=r=>'<div class="field-pics">'+r.photos.map(f=>{
       const src=url+"&record="+r.id+"&file="+f.id;
-      return '<div><a target="_blank" rel="noopener" href="'+esc(src)+'">'+(f.type==="application/pdf"?"PDF 도면":'<img loading="lazy" alt="'+esc(f.name)+'" src="'+esc(src)+'&amp;preview=1">')+'</a><a href="'+esc(src)+'&amp;download=1" download>원본 받기</a></div>';
+      return '<div><a target="_blank" rel="noopener" href="'+esc(src)+'">'+(f.type==="application/pdf"?"PDF 도면":'<img loading="lazy" alt="'+esc(f.name)+'" src="'+esc(src)+'&amp;preview=1">')+'</a><a href="'+esc(src)+'&amp;download=1" download>휴대폰에 원본 저장</a></div>';
     }).join("")+'</div>';
     const parent=id=>'<input type="hidden" name="parent" value="'+esc(id)+'">';
     const today=todayKey();
@@ -792,7 +815,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         });
       }
       f.querySelectorAll("[type=file]").forEach(el=>el.onchange=()=>{
-        try{validFiles([...files,...el.files]);files.push(...el.files);refresh();out.textContent=files.length+"개 선택됨"}catch(e){out.textContent=e.message}
+        try{validFiles([...files,...el.files]);files.push(...el.files);refresh();keepCameraCopy(el,el.files[0],f);out.textContent=files.length+"개 선택됨"}catch(e){out.textContent=e.message}
         el.value="";
       });
       f.onsubmit=async ev=>{
@@ -939,7 +962,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const image=document.createElement("img");image.loading="lazy";image.src=link.href;image.alt="영수증 확대";
       const title=r.entry==="factory"?"공장 카드 영수증":state.entries.find(e=>e.id===r.entry)?.title||"기존 일정";
       link.append(image,document.createTextNode(r.date+" · "+r.author+"\n"+title+"\n"+(r.amount?r.amount.toLocaleString("ko-KR")+"원":"금액 미입력")));
-      const save=document.createElement("a");save.href=link.href+"&download=1";save.download="";save.textContent="저장된 사진 받기";
+      const save=document.createElement("a");save.href=link.href+"&download=1";save.download="";save.textContent="휴대폰에 원본 저장";
       box.append(link);
       if(!r.amount&&r.canFill){
         const fill=document.createElement("button");
@@ -983,6 +1006,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   billEl("close").onclick=()=>bills.close();
   bills.oncancel=e=>{if(busy)e.preventDefault();};
   bills.onclose=()=>{epoch++;clearBill();current=null;billEl("list").replaceChildren();billEl("info").textContent="";};
+  billEl("new").insertAdjacentHTML("afterbegin",phoneOption);
   billEl("new").querySelectorAll('input[type=file]').forEach(input=>{
     input.onchange=async()=>{
       const file=input.files[0];input.value="";
@@ -998,9 +1022,10 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         const thumb=billEl("draft").querySelector("img");
         thumb.hidden=heic;billEl("format").hidden=!heic;
         thumb.onerror=()=>{thumb.hidden=true;billEl("format").hidden=false};
-        thumb.onclick=()=>showPhoto(photo.previewUrl,"영수증");
+        thumb.onclick=()=>showPhoto(photo.previewUrl,"영수증",null,source.name);
         if(epoch!==token){URL.revokeObjectURL(photo.previewUrl);return;}
         draft=photo;
+        keepCameraCopy(input,source,billEl("new"));
         billEl("draft").querySelector("img").src=draft.previewUrl;
         billEl("draft").hidden=false;billEl("status").textContent="금액을 입력하거나 사진만 저장하세요.";
       }catch{billEl("status").textContent="사진을 열지 못했습니다. 다른 사진을 선택하세요.";}
@@ -1115,10 +1140,12 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
   form.elements.date.onchange=()=>{form.elements.endDate.min=form.elements.date.value;drawDays()};
   form.elements.endDate.onchange=drawDays;
+  photoInput.closest(".worklog-photo-field")?.insertAdjacentHTML("afterbegin",phoneOption);
   for(const picker of [photoInput,document.querySelector("#sn-album")]) picker.addEventListener("change",()=>{
     try{
       const files=Array.from(picker.files||[]);
       validFiles([...state.pendingPhotos.map(p=>p.file),...files]);
+      if(files.length)keepCameraCopy(picker,files[0],form);
       for(const file of files)state.pendingPhotos.push({file,previewUrl:URL.createObjectURL(file)});
       renderPhotoGrid();
     }catch(e){showToast(e.message)}
