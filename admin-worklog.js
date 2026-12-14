@@ -538,9 +538,10 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(state.preview)return showToast("로그인 후 사용할 수 있습니다.");
     const token=++screen;
     const task=state.entries.find(e=>e.id===entry);
-    const url=fieldUrl(area,entry);
+    const inbound=area==="inbound";
+    const url=fieldUrl(inbound?"order":area,entry);
     const daily=area==="daily",order=area==="order",leave=area==="leave",dispatch=area==="dispatch";
-    const title={daily:"작업일지 · 현장사진",order:"발주 · 입고",leave:"휴가 · 근무",dispatch:"출고 관리"}[area];
+    const title={inbound:"입고 관리",daily:"작업일지 · 현장사진",order:"발주 · 입고",leave:"휴가 · 근무",dispatch:"출고 관리"}[area];
     pane.innerHTML='<header><strong>'+title+'</strong><button type="button" class="secondary-button" data-dismiss>닫기</button></header><div class="toolbody">기록 확인 중…</div>';
     pane.querySelector("[data-dismiss]").onclick=()=>{if(!working)toolsClose()};
     if(!pane.open)pane.showModal();
@@ -549,7 +550,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     try{data=await fetchJson(url)}catch(e){if(token===screen)body.textContent=e.message;return}
     if(token!==screen)return;
     const records=data.records;
-    if(order)orders=records;if(leave)absences=records;if(order||leave)drawChart();
+    if(order||inbound)orders=records;if(leave)absences=records;if(order||leave||inbound)drawChart();
     const relevant=daily?records.filter(r=>r.day===day):records;
     const people=[...new Map(relevant.filter(r=>r.kind==="work").map(r=>[r.actor,r.name])).values()];
     const check=relevant.find(r=>r.kind==="crew");
@@ -575,18 +576,28 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const dates=[...new Set(records.map(r=>r.day))];
       html+='<div class="field-actions">'+dates.map(d=>'<button type="button" data-history="'+d+'">'+d.slice(5)+'</button>').join("")+'</div>';
     }
+    if(inbound){
+      const requests=records.filter(r=>r.kind==="order");
+      const options=requests.map(r=>{
+        const reply=records.find(x=>x.parent===r.id&&x.kind==="reply");
+        const count=records.filter(x=>x.parent===r.id&&x.kind==="received").length;
+        return '<option value="'+esc(r.id)+'">'+esc([reply?.day||r.day,r.vendor,r.text.slice(0,45),count?"입고 "+count+"회":""].filter(Boolean).join(" · "))+'</option>';
+      }).join("");
+      html=action("inbound",dateInput("입고일")+(requests.length?'<label>발주 연결 (선택)<select name="parent"><option value="">발주 없이 바로 입고</option>'+options+'</select></label>':"")+input("거래처 (선택)","vendor")+note("입고 품목 · 검수 내용 (사진만 등록 가능)"),"입고 저장",true);
+    }
     if(dispatch)html=action("dispatch",dateInput("출고일")+input("도면번호 (선택)","drawing"),"출고 사진 저장",true);
     if(order)html=action("order",input("거래처","vendor","text","","required")+note("발주 품목 · 요청 사항")+dateInput("입고 요청일")+'<label>관련 일정<select name="entry"><option value="">선택 안 함</option>'+state.entries.slice().reverse().map(t=>'<option value="'+esc(t.id)+'" '+(entry===t.id?"selected":"")+'>'+esc(t.date+" "+t.title)+'</option>').join("")+'</select></label>',"발주 등록",true);
     if(leave)html=action("leave",'<label>종류<select name="reason">'+["연차","오전 반차","오후 반차","회사 휴가","병가","휴무","지각","조퇴"].map(v=>'<option>'+v+'</option>').join("")+'</select></label>'+dateInput("시작일")+input("종료일","end","date",day,"required")+note("인수인계"),"신청 · 통보");
     html+='<h3>등록 내역</h3>';
-    const names={chat:"대화",crew:"명단 확인",work:"작업",reply:"입고 예정",received:"입고 확인",review:"확인",dispatch:"출고",order:"발주",leave:"휴가"};
+    const names={inbound:"입고",chat:"대화",crew:"명단 확인",work:"작업",reply:"입고 예정",received:"입고 확인",review:"확인",dispatch:"출고",order:"발주",leave:"휴가"};
     const stamp=r=>'<small>'+esc(r.name)+' · '+esc(new Date(r.time).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}))+'</small>';
-    const visible=relevant.filter(r=>!r.parent);
+    const visible=relevant.filter(r=>inbound?["received","inbound"].includes(r.kind):!r.parent&&r.kind!=="inbound");
     if(!visible.length)html+='<p>등록 내역이 없습니다.</p>';
     for(const r of visible){
       const replies=records.filter(x=>x.parent===r.id);
       const related=state.entries.find(t=>t.id===r.entry);
-      html+='<article><b>'+esc([r.day,r.end&&"~ "+r.end,names[r.kind],r.reason,r.vendor,r.drawing,r.people].filter(Boolean).join(" "))+'</b>'+stamp(r)+(order&&related?'<p>'+esc(related.title)+'</p>':'')+'<p>'+esc(r.text)+'</p>'+attach(r);
+      const source=inbound&&records.find(x=>x.id===r.parent);
+      html+='<article><b>'+esc([r.day,r.end&&"~ "+r.end,names[r.kind],r.reason,r.vendor,r.drawing,r.people].filter(Boolean).join(" "))+'</b>'+stamp(r)+(source?'<p>발주 · '+esc(source.text)+'</p>':'')+(order&&related?'<p>'+esc(related.title)+'</p>':'')+'<p>'+esc(r.text)+'</p>'+attach(r);
       if(leave){
         const collisions=state.entries.filter(t=>t.date<=r.end&&(t.endDate||t.date)>=r.day&&t.workers?.includes(r.name));
         if(collisions.length)html+='<p>참여자 이름 일치 · 일정 확인 필요 '+esc(collisions.map(t=>t.title).join(", "))+'</p>';
@@ -628,6 +639,13 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         f.querySelector("output").textContent="회신 내용을 확인하고 기록하세요.";
       }catch{f.querySelector("output").textContent="이 발주의 회신 파일을 선택하세요."}
     });
+    if(inbound){
+      const vendor=body.querySelector('[name="vendor"]'),link=body.querySelector('[name="parent"]');
+      if(link)link.onchange=()=>{
+        const selected=records.find(r=>r.id===link.value);
+        vendor.readOnly=!!selected;vendor.value=selected?.vendor||"";
+      };
+    }
     const choose=body.querySelector("[name=selectDay]");
     if(choose)choose.onchange=()=>{if(!working&&choose.value&&choose.checkValidity())toolsOpen(area,entry,choose.value)};
     body.querySelectorAll("[data-history]").forEach(b=>b.onclick=()=>{if(!working)toolsOpen(area,entry,b.dataset.history)});
@@ -648,6 +666,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         ev.preventDefault();
         if(working)return;
         const record={day,kind:f.dataset.kind,...Object.fromEntries(new FormData(f))};
+        if(inbound&&record.parent)record.kind="received";
         working=true;pane.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=true);
         try{
           record.photos=await originals(url,files,msg=>out.textContent=msg);
@@ -661,7 +680,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   document.addEventListener("click",e=>{
     const btn=e.target.closest("[data-tools]");
     if(!btn||working)return;
-    toolsOpen(btn.dataset.tools,btn.dataset.entry||"",btn.dataset.tools==="dispatch"?todayKey():state.selectedDate);
+    toolsOpen(btn.dataset.tools,btn.dataset.entry||"",["dispatch","inbound"].includes(btn.dataset.tools)?todayKey():state.selectedDate);
   });
   const billEl=id=>document.getElementById("bill-"+id);
   const bills=document.getElementById("sn-bills");

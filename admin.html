@@ -16,7 +16,7 @@
     <link rel="manifest" href="/admin.webmanifest?v=0.12.2" />
     <link rel="stylesheet" href="./admin.css?v=0.12.2" />
     <link rel="stylesheet" href="./admin-operations.css?v=0.12.2" />
-    <script type="module" src="./admin.js?v=0.16.1"></script>
+    <script type="module" src="./admin.js?v=0.17.0"></script>
   <style>
 .sn-month{background:white;border:1px solid #d5e4e3;padding:14px;border-radius:14px;margin:12px 0;color:#143038}
 .sn-month label{display:flex;align-items:center;gap:12px;font-weight:700}
@@ -180,7 +180,9 @@
           <p class="nav-label nav-label-group">업무 운영</p>
           <button class="portal-nav" type="button" data-module="tasks"><i data-lucide="hard-hat"></i><span>현장 관리</span></button>
           <button class="portal-nav" type="button" data-module="production"><i data-lucide="factory"></i><span>생산 관리</span></button>
-          <button class="portal-nav" type="button" data-module="inventory"><i data-lucide="package"></i><span>출고 관리</span></button>
+          <button class="portal-nav" type="button" data-tools="dispatch"><i data-lucide="package-minus"></i><span>출고 관리</span></button>
+          <button class="portal-nav" type="button" data-tools="inbound"><i data-lucide="package-plus"></i><span>입고 관리</span></button>
+          <button class="portal-nav" type="button" data-module="inventory"><i data-lucide="boxes"></i><span>등록 재고</span></button>
           <button class="portal-nav" type="button" data-module="estimate"><i data-lucide="file-spreadsheet"></i><span>견적 관리</span></button>
           <p class="nav-label nav-label-group">사무 관리</p>
           <button class="portal-nav" type="button" data-module="tax"><i data-lucide="receipt-text"></i><span>세무·회계</span><small data-nav-status="tax">업무대장</small></button>
@@ -216,7 +218,7 @@
 
             <section class="app-install-card" data-app-install-card>
               <span class="app-install-icon"><i data-lucide="smartphone"></i></span>
-              <div><strong>휴대폰에 SN 업무앱 설치</strong><p>현장·견적·재고·문서를 홈 화면에서 바로 열고, 사진 촬영과 PDF 공유를 편하게 사용하세요.</p></div>
+              <div><strong>휴대폰에 SN 업무앱 설치</strong><p>현장·생산·출고·입고를 홈 화면에서 바로 열고, 사진 촬영과 PDF 공유를 편하게 사용하세요.</p></div>
               <button class="primary-button" type="button" data-install-app><i data-lucide="download"></i><span data-install-label>설치 안내</span></button>
             </section>
 
@@ -229,26 +231,18 @@
                 <span class="summary-icon tone-blue"><i data-lucide="factory"></i></span>
                 <span class="summary-card-copy"><span class="summary-card-label">생산중 작업</span><strong class="summary-card-action"><span data-summary="production">확인 중</span><i data-lucide="chevron-right"></i></strong><small data-summary-note="production">생산일보</small></span>
               </button>
-              <button class="summary-card summary-card-link" type="button" data-go-module="inventory" aria-label="등록 재고 상세 화면 열기">
-                <span class="summary-icon tone-violet"><i data-lucide="boxes"></i></span>
-                <span class="summary-card-copy"><span class="summary-card-label">등록 재고</span><strong class="summary-card-action"><span data-summary="inventory">확인 중</span><i data-lucide="chevron-right"></i></strong><small data-summary-note="inventory">제품 재고</small></span>
+              <button class="summary-card summary-card-link" type="button" data-tools="dispatch" aria-label="출고 관리">
+                <span class="summary-icon tone-violet"><i data-lucide="package-minus"></i></span>
+                <span class="summary-card-copy"><span class="summary-card-label">출고</span><strong class="summary-card-action"><span>출고 등록</span><i data-lucide="chevron-right"></i></strong><small>사진 · 도면번호</small></span>
               </button>
-              <button class="summary-card summary-card-link" type="button" data-go-module="estimate" aria-label="견적 일정 상세 화면 열기">
-                <span class="summary-icon tone-amber"><i data-lucide="file-spreadsheet"></i></span>
-                <span class="summary-card-copy"><span class="summary-card-label">견적 일정</span><strong class="summary-card-action"><span data-summary="estimates">확인 중</span><i data-lucide="chevron-right"></i></strong><small data-summary-note="estimates">등록 일정</small></span>
+              <button class="summary-card summary-card-link" type="button" data-tools="inbound" aria-label="입고 관리">
+                <span class="summary-icon tone-amber"><i data-lucide="package-plus"></i></span>
+                <span class="summary-card-copy"><span class="summary-card-label">입고</span><strong class="summary-card-action"><span>입고 등록</span><i data-lucide="chevron-right"></i></strong><small>입고 사진 · 검수</small></span>
               </button>
             </div>
 
             <div class="dashboard-grid">
-              <section class="work-panel estimate-panel">
-                <div class="panel-heading"><div><span class="panel-icon"><i data-lucide="file-spreadsheet"></i></span><span><strong>최근 견적 일정</strong><small>최근 등록한 견적 요청</small></span></div><button type="button" data-go-module="estimate">전체 보기 <i data-lucide="chevron-right"></i></button></div>
-                <div class="table-wrap">
-                  <table>
-                    <thead><tr><th>접수일</th><th>거래처</th><th>공사·제품</th></tr></thead>
-                    <tbody data-recent-estimates><tr class="empty-row"><td colspan="3"><i data-lucide="database-zap"></i><strong>견적 일정을 확인하고 있습니다.</strong><span>견적 관리에 등록한 최근 내역이 표시됩니다.</span></td></tr></tbody>
-                  </table>
-                </div>
-              </section>
+              
 
               <section class="work-panel tax-panel">
                 <div class="panel-heading"><div><span class="panel-icon"><i data-lucide="receipt-text"></i></span><span><strong>세무·회계 현황</strong><small>신고 일정과 회계 업무</small></span></div><button type="button" data-go-module="tax">전체 보기 <i data-lucide="chevron-right"></i></button></div>
@@ -284,7 +278,7 @@
           </section>
 
           <section class="module-view" data-module-view="inventory" aria-labelledby="inventory-title">
-            <h1 id="inventory-title">출고 관리</h1><p>출고한 제품을 촬영하세요. 로그인한 직원이 출고자로 기록됩니다.</p><button class="primary-button" type="button" data-tools="dispatch">출고 사진 등록 · 내역 보기</button><details style="margin-top:20px"><summary>기존 제품 재고 및 입출고 장부</summary><div class="page-heading operation-page-heading"><div><p class="eyebrow">PHOTO INVENTORY</p><h1 >재고 관리</h1><p>제품사진과 현재 수량을 기준으로 입고·출고 내역을 관리합니다.</p></div><button class="primary-button" type="button" data-operation-new="inventory"><i data-lucide="package-plus"></i> 제품 등록</button></div>
+            <div class="page-heading operation-page-heading"><div><p class="eyebrow">PHOTO INVENTORY</p><h1 id="inventory-title">등록 재고</h1><p>제품사진과 현재 수량을 기준으로 입고·출고 내역을 관리합니다.</p></div><button class="primary-button" type="button" data-operation-new="inventory"><i data-lucide="package-plus"></i> 제품 등록</button></div>
             <div class="operation-summary" aria-label="재고 현황">
               <article><span class="tone-blue"><i data-lucide="package"></i></span><div><small>등록 제품</small><strong data-inventory-stat="items">0종</strong></div></article>
               <article><span class="tone-teal"><i data-lucide="boxes"></i></span><div><small>전체 수량</small><strong data-inventory-stat="totalQuantity">0</strong></div></article>
@@ -301,10 +295,19 @@
                 <div class="movement-list" data-inventory-movements aria-live="polite"><div class="operation-empty compact"><strong>입출고 기록이 없습니다.</strong></div></div>
               </section>
             </div>
-          </details></section>
+          </section>
 
           <section class="module-view" data-module-view="estimate" aria-labelledby="estimate-title">
             <div class="page-heading operation-page-heading"><div><p class="eyebrow">ESTIMATE CALENDAR</p><h1 id="estimate-title">견적 관리</h1><p>날짜별 견적 요청과 담당 정보를 간단하게 기록합니다.</p></div><button class="primary-button" type="button" data-operation-new="estimate"><i data-lucide="calendar-plus"></i> 견적 일정 등록</button></div>
+            <details><summary style="padding:12px;cursor:pointer">최근 견적 일정 보기</summary><section class="work-panel estimate-panel">
+                <div class="panel-heading"><div><span class="panel-icon"><i data-lucide="file-spreadsheet"></i></span><span><strong>최근 견적 일정</strong><small>최근 등록한 견적 요청</small></span></div></div>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>접수일</th><th>거래처</th><th>공사·제품</th></tr></thead>
+                    <tbody data-recent-estimates><tr class="empty-row"><td colspan="3"><i data-lucide="database-zap"></i><strong>견적 일정을 확인하고 있습니다.</strong><span>견적 관리에 등록한 최근 내역이 표시됩니다.</span></td></tr></tbody>
+                  </table>
+                </div>
+              </section></details>
             <div class="operation-summary operation-summary-three" aria-label="견적 현황">
               <article><span class="tone-blue"><i data-lucide="file-spreadsheet"></i></span><div><small>전체 견적</small><strong data-estimate-stat="total">0건</strong></div></article>
               <article><span class="tone-amber"><i data-lucide="clock-3"></i></span><div><small>오늘 일정</small><strong data-estimate-stat="today">0건</strong></div></article>
@@ -533,8 +536,8 @@
       <nav class="mobile-app-nav" aria-label="모바일 빠른 메뉴">
         <button class="is-active" type="button" data-module="dashboard"><i data-lucide="layout-dashboard"></i><span>홈</span></button>
         <button type="button" data-module="tasks"><i data-lucide="hard-hat"></i><span>현장</span></button>
-        <button type="button" data-module="estimate"><i data-lucide="file-spreadsheet"></i><span>견적</span></button>
-        <button type="button" data-module="inventory"><i data-lucide="package"></i><span>출고</span></button>
+        <button type="button" data-tools="dispatch"><i data-lucide="package-minus"></i><span>출고</span></button>
+        <button type="button" data-tools="inbound"><i data-lucide="package-plus"></i><span>입고</span></button>
         <button type="button" data-mobile-more aria-expanded="false"><i data-lucide="menu"></i><span>전체</span></button>
       </nav>
     </div>

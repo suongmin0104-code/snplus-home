@@ -204,7 +204,7 @@ const dialog = document.querySelector("[data-integration-dialog]");
 const toast = document.querySelector("[data-toast]");
 const sidebarScrim = document.querySelector("[data-sidebar-scrim]");
 const mobileMoreButton = document.querySelector("[data-mobile-more]");
-const mobileQuickModules = new Set(["dashboard", "tasks", "estimate", "inventory"]);
+const mobileQuickModules = new Set(["dashboard", "tasks"]);
 const installHelpDialog = document.querySelector("[data-install-help-dialog]");
 const openChromeButton = document.querySelector("[data-open-chrome]");
 let deferredInstallPrompt = null;
@@ -853,6 +853,7 @@ dialog?.addEventListener("click", (event) => {
 
 document.querySelector("[data-menu-toggle]")?.addEventListener("click", toggleMobileMenu);
 mobileMoreButton?.addEventListener("click", toggleMobileMenu);
+document.querySelectorAll(".portal-nav[data-tools]").forEach(button=>button.addEventListener("click",closeMobileMenu));
 document.querySelector("[data-staff-create]")?.addEventListener("click",()=>{
   closeMobileMenu();
   document.querySelector("[data-user-new]")?.click();
