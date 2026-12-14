@@ -521,11 +521,13 @@
 <section id="bill-new">
 <div class="bill-actions"><label class="primary-button">바로 촬영<input type="file" accept="image/*" capture="environment" hidden></label><label class="secondary-button">앨범 선택<input type="file" accept="image/*" hidden></label></div>
 <div id="bill-draft" hidden>
-<img alt="등록할 영수증" /><label>금액 (선택) <input inputmode="numeric" maxlength="10" placeholder="원" id="bill-amount"></label>
+<img alt="등록할 영수증" /><div id="bill-format" hidden>HEIC 원본 · 저장 후 사진을 볼 수 있습니다.</div>
+<button type="button" id="bill-money" aria-expanded="false">금액 입력 (선택)</button><input type="hidden" id="bill-amount">
+<div id="bill-pad" hidden><button type="button">1</button><button type="button">2</button><button type="button">3</button><button type="button">4</button><button type="button">5</button><button type="button">6</button><button type="button">7</button><button type="button">8</button><button type="button">9</button><button type="button">00</button><button type="button">0</button><button type="button">지우기</button><button type="button">초기화</button><button type="button">입력 완료</button></div>
 <button id="bill-save" type="button" class="primary-button">영수증 저장</button></div>
 </section>
 <p id="bill-status" role="status"></p>
-<div id="bill-list"></div></dialog>
+<div id="bill-summary" hidden></div><div id="bill-list"></div></dialog>
 <dialog class="worklog-dialog" data-worklog-dialog>
       <form data-worklog-form autocomplete="off">
         <header class="worklog-dialog-head">

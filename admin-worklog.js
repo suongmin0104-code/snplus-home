@@ -601,7 +601,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   viewer.onclose=()=>large.removeAttribute("src");
   large.onload=()=>viewer.querySelector("p").textContent="";
   large.onerror=()=>{if(viewer.open)viewer.querySelector("p").textContent="사진을 열 수 없습니다. 원본 받기를 이용해 주세요."};
-  function showPhoto(src){
+  function showPhoto(src,label="현장사진"){
+    viewer.querySelector("strong").textContent=label;viewer.setAttribute("aria-label",label+" 확대");large.alt=label;
     scalePhoto(false);
     viewer.querySelector("p").textContent="사진 불러오는 중…";
     large.src=src;
@@ -818,12 +819,43 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   const bills=document.getElementById("sn-bills");
   const receiptApi="/api/admin/worklog-photo?receipt=1";
   let draft, current, busy=false, epoch=0;
+  const won=n=>n.toLocaleString("ko-KR")+"원";
+  const amountField=billEl("amount"),padBox=billEl("pad"),money=billEl("money");
+  function setMoney(value){
+    amountField.value=value;
+    money.textContent=value?won(Number(value))+" · 수정":"금액 입력 (선택)";
+  }
+  function openPad(on){
+    padBox.hidden=!on;money.setAttribute("aria-expanded",String(on));
+    if(on)money.scrollIntoView({block:"start"});
+  }
+  money.onclick=()=>openPad(padBox.hidden);
+  padBox.onclick=e=>{
+    const key=e.target.closest("button")?.textContent;
+    if(!key||busy)return;
+    if(key==="입력 완료")return openPad(false);
+    const old=amountField.value;
+    const value=key==="초기화"?"":key==="지우기"?old.slice(0,-1):(old+key).replace(/^0+(?=\d)/,"");
+    if(value.length<=10)setMoney(value);
+  };
+  const billName=id=>id==="factory"?"공장 카드 영수증":state.entries.find(e=>e.id===id)?.title||"기존 일정 "+id.slice(-6);
+  async function cumulative(){
+    const target=current,box=billEl("summary"),seq=++target.seq;
+    box.hidden=!target.entryId;
+    if(box.hidden)return;
+    box.textContent="누적 금액 조회 중…";
+    try{
+      const data=await fetchJson(receiptApi+"&summary=1&entryId="+encodeURIComponent(target.entryId));
+      if(target!==current||seq!==target.seq)return;
+      box.textContent=(target.entryId==="factory"?"공장 카드":"이 현장")+" 전체 기간 · "+won(data.total)+" ("+data.count+"장"+(data.missing?", 금액 미입력 "+data.missing+"장":"")+")";
+    }catch{if(target===current&&seq===target.seq)box.textContent="누적 금액을 불러오지 못했습니다."}
+  }
   function clearBill(){
     if(draft)URL.revokeObjectURL(draft.previewUrl);
     draft=null;
     billEl("draft").hidden=true;
     billEl("draft").querySelector("img").removeAttribute("src");
-    billEl("amount").value="";
+    setMoney("");openPad(false);billEl("format").hidden=true;
   }
   function lockBill(v){
     busy=v;
@@ -835,16 +867,33 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     box.replaceChildren();
     const sum=rows.reduce((n,x)=>n+x.amount,0);
     const total=document.createElement("p");
-    total.textContent="전체 영수증"+" "+rows.length+"장 · 입력 금액 합계 "+sum.toLocaleString("ko-KR")+"원";
+    const missing=rows.filter(x=>!x.amount).length;
+    total.textContent=(current.entryId?"선택일":current.month+" 전체")+" · "+won(sum)+" ("+rows.length+"장"+(missing?", 금액 미입력 "+missing+"장":"")+")";
     box.append(total);
+    if(!current.entryId){
+      const groups=new Map();
+      for(const r of rows)groups.set(r.entry,(groups.get(r.entry)||0)+r.amount);
+      const factory=groups.get("factory")||0;
+      const line=(label,value)=>{
+        const el=document.createElement("div"),num=document.createElement("b");
+        el.className="bill-cost";num.textContent=won(value);el.append(label,num);box.append(el);
+      };
+      line("현장 합계",sum-factory);line("공장 카드",factory);
+      groups.delete("factory");
+      for(const [id,n] of [...groups].sort((a,b)=>b[1]-a[1])){
+        const task=state.entries.find(e=>e.id===id);
+        line(billName(id)+(task?" · "+task.date:""),n);
+      }
+    }
     for(const r of rows.sort((a,b)=>b.date.localeCompare(a.date)||a.author.localeCompare(b.author,"ko"))){
       const link=document.createElement("a");
       link.href=receiptApi+"&key="+encodeURIComponent(r.key);
-      link.target="_blank";link.rel="noopener";
+      link.onclick=e=>{e.preventDefault();showPhoto(link.href,"영수증")};
       const image=document.createElement("img");image.loading="lazy";image.src=link.href;image.alt="영수증 확대";
       const title=r.entry==="factory"?"공장 카드 영수증":state.entries.find(e=>e.id===r.entry)?.title||"기존 일정";
       link.append(image,document.createTextNode(r.date+" · "+r.author+"\n"+title+"\n"+(r.amount?r.amount.toLocaleString("ko-KR")+"원":"금액 미입력")));
-      box.append(link);
+      const save=document.createElement("a");save.href=link.href+"&download=1";save.download="";save.textContent="저장된 사진 받기";
+      box.append(link,save);
     }
   }
   const factoryBill={id:"factory",title:"공장 카드 영수증"};
@@ -863,7 +912,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(factory)billEl("date").value=factoryDate;
     const day=factory?factoryDate:state.selectedDate,month=dateKey(state.visibleMonth).slice(0,7);
     const url=receiptApi+(entry?"&day="+day+"&entryId="+encodeURIComponent(entry.id):"&month="+month);
-    current={url,rows:[],entryId:entry?.id,day};
+    current={url,rows:[],entryId:entry?.id,day,month,seq:0};cumulative();
     billEl("title").textContent=factory?"공장 카드 영수증":entry?"영수증 등록":month+" 영수증";
     billEl("info").textContent=entry?day+" · "+entry.title+" · 로그인한 전 직원이 영수증을 볼 수 있습니다.":"사진을 누르면 크게 볼 수 있습니다.";
     billEl("new").hidden=!entry;
@@ -888,11 +937,19 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const token=epoch;
       lockBill(true);clearBill();billEl("status").textContent="사진 준비 중…";
       try{
-        const photo=await optimizePhoto(file);
+        const heic=/\.hei[cf]$/i.test(file.name)||/^image\/hei[cf]/i.test(file.type);
+        const source=heic&&!/^image\/hei[cf]$/.test(file.type)?new File([file],file.name,{type:"image/heic"}):file;
+        validFiles([source]);
+        if(!source.type.startsWith("image/"))throw Error("사진을 선택하세요.");
+        const photo={blob:source,previewUrl:URL.createObjectURL(source)};
+        const thumb=billEl("draft").querySelector("img");
+        thumb.hidden=heic;billEl("format").hidden=!heic;
+        thumb.onerror=()=>{thumb.hidden=true;billEl("format").hidden=false};
+        thumb.onclick=()=>showPhoto(photo.previewUrl,"영수증");
         if(epoch!==token){URL.revokeObjectURL(photo.previewUrl);return;}
         draft=photo;
         billEl("draft").querySelector("img").src=draft.previewUrl;
-        billEl("draft").hidden=false;billEl("status").textContent="내용이 잘 보이는지 확인하고 저장하세요.";
+        billEl("draft").hidden=false;billEl("status").textContent="금액을 입력하거나 사진만 저장하세요.";
       }catch{billEl("status").textContent="사진을 열지 못했습니다. 다른 사진을 선택하세요.";}
       finally{lockBill(false);}
     };
@@ -904,9 +961,10 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const token=epoch;
     lockBill(true);billEl("status").textContent="저장 중…";
     try{
-      const row=await fetchJson(current.url,{method:"POST",headers:{"Content-Type":"image/jpeg","X-Amount":amount},body:draft.blob});
+      const [file]=await originals(current.url,[draft.blob],msg=>billEl("status").textContent=msg);
+      const row=await fetchJson(current.url+"&upload="+file.id+"&count="+file.parts.length,{method:"POST",headers:{"X-Amount":amount},body:"{}"});
       if(token!==epoch)return;
-      if(!current.rows.some(r=>r.key===row.key))current.rows.unshift(row);syncBillTotal();clearBill();drawBills();
+      if(!current.rows.some(r=>r.key===row.key))current.rows.unshift(row);syncBillTotal();clearBill();drawBills();cumulative();
       billEl("status").textContent="영수증을 저장했습니다.";
     }catch(e){if(token===epoch)billEl("status").textContent=e.message+" · 저장 내역을 확인한 뒤 다시 시도하세요.";}
     finally{lockBill(false);}

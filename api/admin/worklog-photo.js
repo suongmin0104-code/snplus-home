@@ -1,3 +1,4 @@
+import {heicPreview} from "../../lib/heic-preview.js";
 import { createHmac, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
@@ -13,9 +14,9 @@ const CONTENT_TYPES = Object.freeze({
   "image/webp": "webp"
 });
 
-async function readBinaryBody(req) {
+async function readBinaryBody(req,limit=MAX_PHOTO_BYTES) {
   const announcedLength = Number(req.headers?.["content-length"] ?? 0);
-  if (announcedLength > MAX_PHOTO_BYTES) {
+  if (announcedLength > limit) {
     throw new Error("PHOTO_TOO_LARGE");
   }
 
@@ -25,7 +26,7 @@ async function readBinaryBody(req) {
   else if (req.body instanceof ArrayBuffer) parsedBody = Buffer.from(req.body);
   else if (typeof req.body === "string") parsedBody = Buffer.from(req.body, "binary");
   if (parsedBody) {
-    if (parsedBody.length > MAX_PHOTO_BYTES) throw new Error("PHOTO_TOO_LARGE");
+    if (parsedBody.length > limit) throw new Error("PHOTO_TOO_LARGE");
     return parsedBody;
   }
 
@@ -34,7 +35,7 @@ async function readBinaryBody(req) {
   for await (const chunk of req) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buffer.length;
-    if (size > MAX_PHOTO_BYTES) throw new Error("PHOTO_TOO_LARGE");
+    if (size > limit) throw new Error("PHOTO_TOO_LARGE");
     chunks.push(buffer);
   }
   return Buffer.concat(chunks);
@@ -63,8 +64,9 @@ function safeFileName(value) {
   return decoded.replace(/[\r\n"\\/]/g, "").trim().slice(0, 120) || "현장사진";
 }
 
+const receiptTypes={jpg:"image/jpeg",png:"image/png",webp:"image/webp",heic:"image/heic",heif:"image/heif",avif:"image/avif"};
 const receiptRoot = "admin-receipts/v1/";
-const receiptPattern = /^(\d{4}-\d{2}-\d{2})\/(factory|[A-Za-z0-9_-]{8,80})\/([a-f0-9]{64})\/([A-Za-z0-9_-]{1,200})\.(\d{1,10})\.([a-f0-9-]{36})\.jpg$/;
+const receiptPattern = /^(\d{4}-\d{2}-\d{2})\/(factory|[A-Za-z0-9_-]{8,80})\/([a-f0-9]{64})\/([A-Za-z0-9_-]{1,200})\.(\d{1,10})\.([a-f0-9-]{36})\.(jpg|heic|heif|png|webp|avif)$/;
 async function receipts(req,res,auth) {
   const {user,config}=auth;
   const actor=createHmac("sha256",config.sessionSecret).update(String(user.id)).digest("hex");
@@ -80,11 +82,32 @@ async function receipts(req,res,auth) {
     if(!canRead(receiptPattern.exec(key)))return fail("영수증을 찾을 수 없습니다.",404);
     const file=await get(receiptRoot+key,{access:"private",useCache:false});
     if(!file?.stream)return fail("영수증을 찾을 수 없습니다.",404);
-    res.setHeader("Content-Type","image/jpeg");
+    const ext=key.split(".").pop();
+    if(q.download==="1")res.setHeader("Content-Disposition","attachment; filename=receipt."+ext);
+    else if(ext==="heic"||ext==="heif"){
+      const bytes=Buffer.from(await new Response(file.stream).arrayBuffer());
+      res.setHeader("Content-Type","image/jpeg");
+      return res.end(await heicPreview(bytes));
+    }
+    res.setHeader("Content-Type",receiptTypes[ext]);
     res.setHeader("X-Content-Type-Options","nosniff");
     return Readable.fromWeb(file.stream).pipe(res);
   }
   if(req.method==="GET"){
+    if(q.summary==="1"){
+      if(!factory&&!isWorklogId(entry))return fail("현장을 확인하세요.");
+      let cursor,total=0,count=0,missing=0;
+      do{
+        const page=await list({prefix:receiptRoot,cursor,limit:1000});
+        for(const file of page.blobs){
+          const m=receiptPattern.exec(file.pathname.slice(receiptRoot.length));
+          if(!canRead(m)||m[2]!==entry)continue;
+          count++;total+=Number(m[5]);if(!Number(m[5]))missing++;
+        }
+        cursor=page.hasMore?page.cursor:undefined;
+      }while(cursor);
+      return sendJson(res,200,{ok:true,total,count,missing});
+    }
     if(q.counts==="1"){
       if(!/^\d{4}-\d\d-\d\d$/.test(day))return fail("날짜를 확인하세요.");
       const counts=Object.create(null);
@@ -121,13 +144,50 @@ async function receipts(req,res,auth) {
     const work=await readWorklog(entry);
     if(!work||work.excludedDates?.includes(day)||day<work.date||day>(work.endDate||work.date))return fail("등록할 현장 일정을 다시 확인하세요.");
   }
+  const upload=String(q.upload||q.id||"");
+  const chunkSize=3*1024*1024;
+  const partKey=i=>"admin-receipt-parts/"+actor+"/"+upload+"/"+i;
+  if(q.part!==undefined||q.upload){
+    if(!/^[a-f0-9-]{36}$/.test(upload))return fail("사진 정보 오류");
+    if(q.part!==undefined){
+      const i=Number(q.part);
+      if(!Number.isInteger(i)||i<0||i>9)return fail("사진 크기 오류");
+      const part=await readBinaryBody(req,chunkSize);
+      if(!part.length)return fail("빈 사진입니다.");
+      await put(partKey(i),part,{access:"private",addRandomSuffix:false,allowOverwrite:false,contentType:"application/octet-stream"});
+      return sendJson(res,200,{ok:true,size:part.length});
+    }
+  }
   const amount=String(req.headers["x-amount"]||"0");
   if(!/^\d{1,10}$/.test(amount))return fail("금액은 숫자로 입력해 주세요.");
-  const body=await readBinaryBody(req);
-  if(!matchesImageSignature(body,"image/jpeg"))return fail("영수증 사진을 확인하세요.");
+  let body,ext="jpg";
+  const paths=[];
+  if(q.upload){
+    const count=Number(q.count);
+    if(!Number.isInteger(count)||count<1||count>10)return fail("사진 크기 오류");
+    const chunks=[];
+    for(let i=0;i<count;i++){
+      const file=await get(partKey(i),{access:"private",useCache:false});
+      if(!file?.stream)return fail("사진을 다시 선택하세요.");
+      chunks.push(Buffer.from(await new Response(file.stream).arrayBuffer()));
+      paths.push(partKey(i));
+    }
+    body=Buffer.concat(chunks);
+    ext=Object.keys(receiptTypes).find(x=>matchesImageSignature(body,receiptTypes[x]));
+    if(!ext&&body.toString("ascii",4,8)==="ftyp"){
+      const brand=body.toString("ascii",8,12);
+      if(["heic","heix","hevc","hevx","mif1","msf1"].includes(brand))ext=brand==="mif1"?"heif":"heic";
+      if(["avif","avis"].includes(brand))ext="avif";
+    }
+    if(!ext){await del(paths);return fail("영수증 사진 형식을 확인하세요.");}
+  }else{
+    body=await readBinaryBody(req);
+    if(!matchesImageSignature(body,"image/jpeg"))return fail("영수증 사진을 확인하세요.");
+  }
   const name=Buffer.from(String(user.name||"직원").slice(0,40)).toString("base64url");
-  const key=[day,entry,actor,name+"."+amount+"."+randomUUID()+".jpg"].join("/");
-  await put(receiptRoot+key,body,{access:"private",addRandomSuffix:false,allowOverwrite:false,contentType:"image/jpeg"});
+  const key=[day,entry,actor,name+"."+amount+"."+randomUUID()+"."+ext].join("/");
+  await put(receiptRoot+key,body,{access:"private",addRandomSuffix:false,allowOverwrite:false,contentType:receiptTypes[ext]});
+  if(paths.length)try{await del(paths)}catch{console.warn("receipt temporary cleanup failed")}
   return sendJson(res,200,{ok:true,key,date:day,entry,author:user.name,amount:Number(amount)});
 }
 

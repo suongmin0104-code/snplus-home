@@ -68,3 +68,15 @@
 #field-tools [data-view-photo]{display:block;width:100%;padding:0;overflow:hidden;border:1px solid #bfdad6;background:#edf5f5;color:#096559;border-radius:12px}
 #field-tools [data-view-photo] img{display:block;width:100%;height:168px;object-fit:contain}
 #field-tools [data-view-photo] span,#field-tools .sn-shots a{display:block;text-align:center;padding:9px;color:#195a62}
+
+#sn-bills{background:#fff;color-scheme:light}
+#bill-money,#bill-pad button{background:#f0f6f6;color:#123847;font-size:18px;font-weight:700;border:1px solid #bbd3d5;border-radius:10px;min-height:46px}
+#bill-money{width:100%;background:white;border:2px solid #137c73;margin-top:8px}
+#bill-pad:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:6px}
+#bill-pad button:last-child{grid-column:span 2;background:#076b61;color:white}
+#bill-draft img[hidden],#bill-draft:has(#bill-pad:not([hidden])) img{display:none}
+#bill-summary:not([hidden]),#bill-format:not([hidden]){padding:12px;background:#e8f6f3;color:#075c55;font-weight:bold;border-radius:10px;margin:8px 0}
+#bill-list .bill-cost{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #ddd;overflow-wrap:anywhere}
+#bill-list .bill-cost b{white-space:nowrap}
+#bill-list img{width:96px;height:120px;object-fit:contain}
+#bill-list a[download]{justify-content:center;padding:6px;font-size:14px}
