@@ -102,7 +102,7 @@ async function receipts(req,res,auth) {
   if(req.method!=="POST")return fail("지원하지 않는 요청입니다.",405);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!isWorklogId(entry))return fail("일정을 확인하세요.");
   const work=await readWorklog(entry);
-  if(!work||day<work.date||day>(work.endDate||work.date)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)return fail("등록할 현장 일정을 다시 확인하세요.");
+  if(!work||work.excludedDates?.includes(day)||day<work.date||day>(work.endDate||work.date)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)return fail("등록할 현장 일정을 다시 확인하세요.");
   const amount=String(req.headers["x-amount"]||"0");
   if(!/^\d{1,10}$/.test(amount))return fail("금액은 숫자로 입력해 주세요.");
   const body=await readBinaryBody(req);

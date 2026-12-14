@@ -1,3 +1,14 @@
+function firstWork(e,from=e.date,to=e.endDate||e.date){
+  let d=from>e.date?from:e.date;
+  const end=to<(e.endDate||e.date)?to:(e.endDate||e.date);
+  const skip=new Set(e.excludedDates);
+  while(d<=end){
+    if(!skip.has(d))return d;
+    if(d===end)break;
+    d=new Date(Date.parse(d)+86400000).toISOString().slice(0,10);
+  }
+  return "";
+}
 function clientOf(entry) {
   if (typeof entry.directClient === "string") return entry.directClient;
   const raw=(entry.site||"").trim();
@@ -7,10 +18,10 @@ function clientOf(entry) {
   return raw==="삼신"?"삼신기업":raw==="현빈"?"현빈개발":"";
 }
 function spans(entry,key) {
-  return entry.date<=key && key<=(entry.endDate||entry.date);
+  return !entry.excludedDates?.includes(key) && entry.date<=key && key<=(entry.endDate||entry.date);
 }
 function inMonth(entry,month) {
-  return entry.date.slice(0,7)<=month && (entry.endDate||entry.date).slice(0,7)>=month;
+  return !!firstWork(entry,month+"-01",month+"-31");
 }
 
 const MAX_UPLOAD_BYTES = 1.8 * 1024 * 1024;
@@ -151,8 +162,14 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       bar.style.marginLeft=(Date.parse(item.date)-Date.parse(first))*100/span+"%";
       bar.style.width=(Date.parse(item.endDate||item.date)-Date.parse(item.date)+86400000)*100/span+"%";
       if(item.progress==="지연")bar.style.background="#bd4c22";
+      if(item.excludedDates?.length){
+        info.textContent+=" · "+item.excludedDates.length+"일 제외";
+        const n=1+(Date.parse(item.endDate)-Date.parse(item.date))/86400000;
+        const gaps=item.excludedDates.map(d=>{const x=(Date.parse(d)-Date.parse(item.date))/86400000;return "#000 "+100*x/n+"%,transparent "+100*x/n+"% "+100*(x+1)/n+"%,#000 "+100*(x+1)/n+"%"});
+        bar.style.maskImage="linear-gradient(to right,"+gaps.join(",")+")";
+      }
       if(spans(item,state.selectedDate))b.className="chosen";
-      b.append(info,bar);b.onclick=()=>{state.selectedDate=item.date;state.visibleMonth=parseDate(item.date);state.visibleMonth.setDate(1);render();openForm(item)};
+      b.append(info,bar);b.onclick=()=>{state.selectedDate=firstWork(item);state.visibleMonth=parseDate(state.selectedDate);state.visibleMonth.setDate(1);render();openForm(item)};
       box.append(b);
     }
     const notices=document.querySelector("#field-alerts");notices.replaceChildren();
@@ -381,6 +398,14 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     form.elements.directClient.value=entry?clientOf(entry):fields.directClient.value||(["거래처 미지정","복수 거래처"].includes(filter.value)?"":filter.value);
     form.elements.endDate.value=values.endDate&&values.endDate!==values.date?values.endDate:"";
     form.elements.endDate.min=values.date;
+    choices=new Map();
+    if(entry&&entry.endDate>entry.date){
+      const old=new Set(entry.excludedDates);
+      for(let t=Date.parse(entry.date);t<=Date.parse(entry.endDate);t+=86400000){
+        const d=new Date(t).toISOString().slice(0,10);choices.set(d,old.has(d));
+      }
+    }
+    drawDays();
     state.formPhotos = [...(values.photos || [])];
     dialog.querySelector("[data-worklog-dialog-title]").textContent = entry ? "일정·업무일지 수정" : "새 일정·업무일지";
     deleteButton.hidden = !entry || state.preview;
@@ -451,6 +476,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       projectId:id==="new"?newId():id,
       projectName:id==="new"?String(data.get("newProject")).trim():(new Map(projects()).get(id)||""),
       phase:data.get("phase"),progress:data.get("progress"),beforeId:data.get("beforeId"),
+      excludedDates:omitted,
       endDate:String(data.get("endDate")||data.get("date")),
       directClient:String(data.get("directClient")||"").trim(),
       prime:String(data.get("prime")||"").trim(),
@@ -471,9 +497,13 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
 
   function downloadIcs(entry) {
-    const startDate = compactDate(entry.date);
+    const start=firstWork(entry),startDate=compactDate(start);
     const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SNPLUS//Field Work Log//KO", "CALSCALE:GREGORIAN", "BEGIN:VEVENT", `UID:${entry.id}@snplus.ai.kr`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")}`];
-    lines.push(`DTSTART;VALUE=DATE:${startDate}`, `DTEND;VALUE=DATE:${compactDate(addDays(entry.endDate||entry.date, 1))}`);
+    lines.push(`DTSTART;VALUE=DATE:${startDate}`, `DTEND;VALUE=DATE:${compactDate(addDays(start, 1))}`);
+    if(entry.endDate>start){
+      lines.push("RRULE:FREQ=DAILY;UNTIL="+compactDate(entry.endDate));
+      for(const d of entry.excludedDates||[])if(d>start)lines.push("EXDATE;VALUE=DATE:"+compactDate(d));
+    }
     lines.push(`SUMMARY:${icsEscape(entry.title)}`);
     if (entry.site) lines.push(`LOCATION:${icsEscape(entry.site)}`);
     if (entry.description || entry.workers) lines.push(`DESCRIPTION:${icsEscape([entry.description, entry.workers && `참여자: ${entry.workers}`].filter(Boolean).join("\n"))}`);
@@ -581,6 +611,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       (check?'<p>확인 명단 · '+esc(check.people||"없음")+' ('+esc(check.name)+')'+(relevant.some(r=>r.kind==="work"&&r.time>check.time)?" · 추가 기록 재확인 필요":"")+'</p>':'')+
       (data.lead?'<details><summary>부서장 인원 추가 · 제외 및 확인</summary>'+action("crew",input("최종 명단 (쉼표로 구분)","people","text",check?.people??people.join(", ")) +note("조정 사유"),"명단 확인")+'</details>':'')+
       '<details><summary>일정 대화 남기기</summary>'+action("chat",note("메시지"),"등록")+'</details>';
+      if(!spans(task,day))html='<h3>작업 제외일</h3><p>이전 기록만 표시합니다.</p>';
       const dates=[...new Set(records.map(r=>r.day))];
       html+='<div class="field-actions">'+dates.map(d=>'<button type="button" data-history="'+d+'">'+d.slice(5)+'</button>').join("")+'</div>';
     }
@@ -607,7 +638,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const source=inbound&&records.find(x=>x.id===r.parent);
       html+='<article><b>'+esc([r.day,r.end&&"~ "+r.end,names[r.kind],r.reason,r.vendor,r.drawing,r.people].filter(Boolean).join(" "))+'</b>'+stamp(r)+(source?'<p>발주 · '+esc(source.text)+'</p>':'')+(order&&related?'<p>'+esc(related.title)+'</p>':'')+'<p>'+esc(r.text)+'</p>'+attach(r);
       if(leave){
-        const collisions=state.entries.filter(t=>t.date<=r.end&&(t.endDate||t.date)>=r.day&&t.workers?.includes(r.name));
+        const collisions=state.entries.filter(t=>firstWork(t,r.day,r.end)&&t.workers?.includes(r.name));
         if(collisions.length)html+='<p>참여자 이름 일치 · 일정 확인 필요 '+esc(collisions.map(t=>t.title).join(", "))+'</p>';
         if(data.lead&&!replies.length)html+=action("review",parent(r.id)+input("","day","hidden",today),"확인 완료");
       }
@@ -655,7 +686,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       };
     }
     const choose=body.querySelector("[name=selectDay]");
-    if(choose)choose.onchange=()=>{if(!working&&choose.value&&choose.checkValidity())toolsOpen(area,entry,choose.value)};
+    if(choose)choose.onchange=()=>{if(choose.value&&!spans(task,choose.value)){choose.value=day;return showToast("작업에서 제외된 날짜입니다.");}if(!working&&choose.value&&choose.checkValidity())toolsOpen(area,entry,choose.value)};
     body.querySelectorAll("[data-history]").forEach(b=>b.onclick=()=>{if(!working)toolsOpen(area,entry,b.dataset.history)});
     body.querySelectorAll("form").forEach(f=>{
       const files=[],out=f.querySelector("output");
@@ -848,7 +879,39 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     }
   });
 
-  form.elements.date.onchange=()=>{form.elements.endDate.min=form.elements.date.value;};
+  const skipBox=form.querySelector("#skip-days");
+  let choices=new Map(), omitted=[];
+  const weekend=d=>[0,6].includes(new Date(d).getUTCDay());
+  function drawDays(){
+    const a=form.elements.date.value,b=form.elements.endDate.value;
+    omitted=[];skipBox.hidden=!a||!b||b<=a;
+    if(skipBox.hidden)return;
+    const grid=skipBox.querySelector("[data-days]"),head=skipBox.querySelector("strong");
+    grid.replaceChildren();
+    const days=[];
+    for(let t=Date.parse(a);t<=Date.parse(b);t+=86400000)days.push(new Date(t).toISOString().slice(0,10));
+    function count(){
+      omitted=days.filter(d=>choices.get(d));
+      head.textContent="작업 "+(days.length-omitted.length)+"일 · 제외 "+omitted.length+"일";
+    }
+    const paint=[];
+    for(const d of days){
+      if(!choices.has(d))choices.set(d,weekend(d));
+      const label=document.createElement("label"),box=document.createElement("input");
+      label.style.cssText="display:flex;align-items:center;gap:5px;min-height:44px;padding:5px;border-radius:8px;font-size:14px;cursor:pointer";
+      box.type="checkbox";box.style.cssText="width:20px;height:20px;margin:0;accent-color:#b04827";
+      box.setAttribute("aria-label",d+" 제외");
+      label.append(box,d.slice(5).replace("-","/")+" ("+"일월화수목금토"[new Date(d).getUTCDay()]+")");
+      const update=()=>{box.checked=choices.get(d);label.style.background=box.checked?"#ffe7dc":"white";label.style.color=box.checked?"#933819":"#104641"};
+      update();paint.push(update);
+      box.onchange=()=>{choices.set(d,box.checked);update();count()};
+      grid.append(label);
+    }
+    skipBox.querySelector("[data-weekends]").onclick=()=>{days.forEach(d=>{if(weekend(d))choices.set(d,true)});paint.forEach(fn=>fn());count()};
+    count();
+  }
+  form.elements.date.onchange=()=>{form.elements.endDate.min=form.elements.date.value;drawDays()};
+  form.elements.endDate.onchange=drawDays;
   for(const picker of [photoInput,document.querySelector("#sn-album")]) picker.addEventListener("change",()=>{
     try{
       const files=Array.from(picker.files||[]);
@@ -864,9 +927,11 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(!form.reportValidity()||submitButton.disabled)return;
     if(state.preview)return showToast("미리보기에서는 저장하지 않습니다.");
     const payload=formPayload();
+    if(!firstWork(payload))return showToast("작업일을 하루 이상 남겨주세요.");
     const url=fieldUrl("daily",payload.id);
     const text=msg=>submitButton.querySelector("span").textContent=msg;
     const files=state.pendingPhotos.map(p=>p.file);
+    if(files.length&&!spans(payload,state.selectedDate)&&!window.confirm("선택한 날짜가 작업일에서 빠졌습니다. 사진을 "+firstWork(payload)+"에 등록할까요?"))return;
     let saved=false;
     form.querySelectorAll("button,input,textarea").forEach(el=>el.disabled=true);
     text("저장 중");
@@ -876,7 +941,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       saved=true;
       ignorePendingReload();
       if(!matches(result.entry)){filter.value="";projectFilter.value=result.entry.projectId||"";}
-      if(!spans(result.entry,state.selectedDate))state.selectedDate=result.entry.date;
+      if(!spans(result.entry,state.selectedDate))state.selectedDate=firstWork(result.entry);
       state.visibleMonth=parseDate(state.selectedDate);state.visibleMonth.setDate(1);
       result.entry.dailyPhotos=state.entries.find(e=>e.id===payload.id)?.dailyPhotos||0;
       state.entries=[result.entry,...state.entries.filter(e=>e.id!==result.entry.id)].sort((a,b)=>a.date.localeCompare(b.date));

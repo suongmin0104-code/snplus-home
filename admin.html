@@ -535,6 +535,13 @@
           <input type="hidden" name="id" />
           <label class="worklog-field span-2"><span>일정·작업 제목 <b>*</b></span><input type="text" name="title" maxlength="120" required placeholder="예: 화성 현장 디자인난간 설치" /></label>
           <label class="worklog-field span-2"><span>시작일 <b>*</b></span><input type="date" name="date" required /></label>
+          <label class="worklog-field span-2"><span>종료일 · 하루면 생략</span><input type="date" name="endDate" /></label>
+          <section id="skip-days" class="span-2" hidden style="padding:12px;background:#f0f7f7;border-radius:12px">
+            <strong aria-live="polite"></strong>
+            <p style="font-size:14px;margin:8px 0">비가 오거나 쉬는 날을 체크하세요. 주말에 일하면 해당 날짜의 체크를 풀어주세요.</p>
+            <button type="button" class="secondary-button" data-weekends>토·일 모두 제외</button>
+            <div data-days style="display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;max-height:210px;overflow:auto;margin-top:8px"></div>
+          </section>
           <input type="hidden" name="category" value="field" />
           <details class="span-2 sn-project-form"><summary>프로젝트 연결 · 공정 · 진행 상태</summary>
           <label class="worklog-field"><span>프로젝트</span><select name="projectId"></select></label>
@@ -543,7 +550,6 @@
           <label class="worklog-field"><span>진행 상태</span><select name="progress"><option>예정</option><option>진행 중</option><option>완료</option><option>지연</option></select></label>
           <label class="worklog-field"><span>선행 일정</span><select name="beforeId"></select></label>
           </details>
-          <label class="worklog-field"><span>종료일 · 하루면 생략</span><input type="date" name="endDate" /></label>
           <label class="worklog-field"><span>직접 거래처 · 일을 준 곳</span><input name="directClient" type="text" maxlength="100" list="sn-client-options" placeholder="선택 또는 직접 입력" /></label>
           <datalist id="sn-client-options"></datalist>
           <label class="worklog-field"><span>원청 · 제목에 있으면 생략</span><input name="prime" type="text" maxlength="100" placeholder="예) 삼환기업" /></label>
