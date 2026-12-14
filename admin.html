@@ -16,8 +16,15 @@
     <link rel="manifest" href="/admin.webmanifest?v=0.12.2" />
     <link rel="stylesheet" href="./admin.css?v=0.12.2" />
     <link rel="stylesheet" href="./admin-operations.css?v=0.12.2" />
-    <script type="module" src="./admin.js?v=0.12.2"></script>
-  </head>
+    <script type="module" src="./admin.js?v=0.14.0"></script>
+  <style>
+.sn-month{background:white;border:1px solid #d5e4e3;padding:14px;border-radius:14px;margin:12px 0;color:#143038}
+.sn-month label{display:flex;align-items:center;gap:12px;font-weight:700}
+.sn-month select{flex:1;min-width:0;padding:10px;border:1px solid #abcac7;border-radius:9px;background:white;color:#143038;font-size:16px}
+.sn-month summary,.sn-month button{padding:12px 0;cursor:pointer;font-weight:700;color:#086e67}
+.sn-month button{display:block;width:100%;border:0;border-top:1px solid #e8eeee;text-align:left;background:white;overflow-wrap:anywhere}
+.sn-month small{display:block;color:#536975;font-weight:400;margin-top:4px}
+</style></head>
   <body data-auth-state="loading">
     <a class="skip-link" href="#admin-main">본문으로 바로가기</a>
 
@@ -316,7 +323,8 @@
               <article><span class="tone-violet"><i data-lucide="camera"></i></span><div><small>사진 기록</small><strong data-worklog-stat="photos">0장</strong></div></article>
             </div>
 
-            <div class="worklog-layout">
+            <div class="sn-month"><label>직접 거래처 <select id="sn-filter"><option value="">전체 거래처</option></select></label><details><summary id="sn-count">월별 현황</summary><div id="sn-groups"></div></details></div>
+          <div class="worklog-layout">
               <section class="worklog-calendar-panel" aria-labelledby="worklog-month-label">
                 <header class="worklog-calendar-head">
                   <div>
@@ -530,15 +538,20 @@
         <div class="worklog-form-body">
           <input type="hidden" name="id" />
           <label class="worklog-field span-2"><span>일정·작업 제목 <b>*</b></span><input type="text" name="title" maxlength="120" required placeholder="예: 화성 현장 디자인난간 설치" /></label>
-          <label class="worklog-field span-2"><span>날짜 <b>*</b></span><input type="date" name="date" required /></label>
-          <label class="worklog-field"><span>업무 구분</span><select name="category"><option value="field">현장 작업</option><option value="delivery">납품·설치</option><option value="inspection">점검·하자</option><option value="office">견적·사무</option><option value="other">기타</option></select></label>
+          <label class="worklog-field span-2"><span>시작일 <b>*</b></span><input type="date" name="date" required /></label>
+          <input type="hidden" name="category" value="field" />
+          <label class="worklog-field"><span>종료일 · 하루면 생략</span><input type="date" name="endDate" /></label>
+          <label class="worklog-field"><span>직접 거래처 · 일을 준 곳</span><input name="directClient" type="text" maxlength="100" list="sn-client-options" placeholder="선택 또는 직접 입력" /></label>
+          <datalist id="sn-client-options"></datalist>
+          <label class="worklog-field"><span>원청 · 제목에 있으면 생략</span><input name="prime" type="text" maxlength="100" placeholder="예) 삼환기업" /></label>
           <label class="worklog-field"><span>현장·장소</span><input type="text" name="site" maxlength="160" placeholder="현장명 또는 주소" /></label>
           <label class="worklog-field span-2"><span>참여자</span><input type="text" name="workers" maxlength="200" placeholder="작업자 또는 협력업체" /></label>
           <label class="worklog-field span-2"><span>작업내용 및 기타사항</span><textarea name="description" rows="5" maxlength="5000" placeholder="진행한 작업, 확인사항, 다음 할 일과 기타사항을 기록하세요."></textarea></label>
 
           <section class="worklog-photo-field span-2">
-            <div class="worklog-photo-heading"><span><strong>현장사진</strong><small>최대 6장 · 자동 용량 최적화</small></span><label class="secondary-button" for="worklog-photo-input"><i data-lucide="camera"></i> 촬영·사진 선택</label></div>
-            <input id="worklog-photo-input" type="file" data-worklog-photo-input accept="image/*" capture="environment" multiple hidden />
+            <div class="worklog-photo-heading"><span><strong>현장사진</strong><small>최대 6장 · 자동 용량 최적화</small></span><label class="secondary-button" for="worklog-photo-input"><i data-lucide="camera"></i> 바로 촬영</label></div>
+            <label class="secondary-button" for="sn-album">앨범에서 선택</label><input type="file" id="sn-album" accept="image/*" multiple hidden />
+            <input id="worklog-photo-input" type="file" data-worklog-photo-input accept="image/*" capture="environment" hidden />
             <div class="worklog-photo-grid" data-worklog-photo-grid></div>
           </section>
         </div>

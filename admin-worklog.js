@@ -1,4 +1,17 @@
-const CATEGORY_LABELS = Object.freeze({ field: "현장 작업", delivery: "납품·설치", inspection: "점검·하자", office: "견적·사무", other: "기타" });
+function clientOf(entry) {
+  if (typeof entry.directClient === "string") return entry.directClient;
+  const raw=(entry.site||"").trim();
+  const names=[...new Set((raw.match(/삼신기업|현빈개발|미경산업|에스앤/g)||[]))];
+  if(names.length===1) return names[0];
+  if(names.length>1) return "복수 거래처";
+  return raw==="삼신"?"삼신기업":raw==="현빈"?"현빈개발":"";
+}
+function spans(entry,key) {
+  return entry.date<=key && key<=(entry.endDate||entry.date);
+}
+function inMonth(entry,month) {
+  return entry.date.slice(0,7)<=month && (entry.endDate||entry.date).slice(0,7)>=month;
+}
 const MAX_PHOTOS = 6;
 const MAX_UPLOAD_BYTES = 1.8 * 1024 * 1024;
 
@@ -113,9 +126,40 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     loadRequest: 0
   };
 
+  const filter=document.querySelector("#sn-filter");
+  const clientName=e=>clientOf(e)||"거래처 미지정";
+  const matches=e=>!filter.value||clientName(e)===filter.value;
+  const groupBox=document.querySelector("#sn-groups");
+  function renderClients(){
+    const previous=filter.value;
+    const clients=[...new Set(state.entries.map(clientName))].sort((a,b)=>a.localeCompare(b,"ko"));
+    filter.replaceChildren(new Option("전체 거래처",""),...clients.map(n=>new Option(n,n)));
+    filter.value=clients.includes(previous)?previous:"";
+    const suggestions=new Set(["현빈개발","삼신기업","미경산업",...clients.filter(n=>!["복수 거래처","거래처 미지정"].includes(n))]);
+    document.querySelector("#sn-client-options").replaceChildren(...[...suggestions].map(n=>new Option(n,n)));
+    const month=dateKey(state.visibleMonth).slice(0,7);
+    const rows=state.entries.filter(e=>matches(e)&&inMonth(e,month));
+    document.querySelector("#sn-count").textContent=month.replace("-","년 ")+"월 현장 일정 "+rows.length+"건 · 거래처별 보기";
+    groupBox.replaceChildren();
+    for(const name of new Set(rows.map(clientName))){
+      const items=rows.filter(e=>clientName(e)===name);
+      const block=document.createElement("details");
+      block.open=!!filter.value;
+      const head=document.createElement("summary");
+      head.textContent=name+" · "+items.length+"건";block.append(head);
+      for(const row of items){
+        const btn=document.createElement("button");btn.type="button";btn.textContent=row.title;
+        const note=document.createElement("small");
+        note.textContent=[row.date+(row.endDate&&row.endDate!==row.date?" ~ "+row.endDate:""),row.prime&&"원청 "+row.prime,row.site].filter(Boolean).join(" · ");
+        btn.append(note);btn.onclick=()=>openForm(row);block.append(btn);
+      }
+      groupBox.append(block);
+    }
+  }
+  filter.addEventListener("change",()=>render());
   function entriesForSelectedDate() {
     return state.entries
-      .filter((entry) => entry.date === state.selectedDate)
+      .filter((entry) => matches(entry) && spans(entry,state.selectedDate))
       .sort((left, right) => left.title.localeCompare(right.title, "ko"));
   }
 
@@ -124,8 +168,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const month = today.slice(0, 7);
     return {
       total: state.entries.length,
-      today: state.entries.filter((entry) => entry.date === today).length,
-      month: state.entries.filter((entry) => entry.date.startsWith(month)).length,
+      today: state.entries.filter((entry) => spans(entry,today)).length,
+      month: state.entries.filter((entry) => inMonth(entry,month)).length,
       photos: state.entries.reduce((total, entry) => total + (entry.photos?.length || 0), 0)
     };
   }
@@ -146,20 +190,15 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const first = new Date(year, month, 1);
     const start = new Date(year, month, 1 - first.getDay());
     const today = todayKey();
-    const entriesByDate = new Map();
-
-    for (const entry of state.entries) {
-      const items = entriesByDate.get(entry.date) || [];
-      items.push(entry);
-      entriesByDate.set(entry.date, items);
-    }
+    renderClients();
+    const shown=state.entries.filter(matches);
 
     monthLabel.textContent = `${year}년 ${month + 1}월`;
     calendar.innerHTML = Array.from({ length: 42 }, (_, index) => {
       const date = new Date(start);
       date.setDate(start.getDate() + index);
       const key = dateKey(date);
-      const entries = entriesByDate.get(key) || [];
+      const entries = shown.filter(e=>spans(e,key));
       const classes = ["worklog-calendar-day"];
       if (date.getMonth() !== month) classes.push("is-outside");
       if (key === state.selectedDate) classes.push("is-selected");
@@ -183,7 +222,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     return `<article class="worklog-entry-card">
       <div><h3>${escapeHtml(entry.title)}</h3></div>
       <button class="icon-button" type="button" data-worklog-edit="${entry.id}" aria-label="일정 수정" title="수정"><i data-lucide="pencil"></i></button>
-      <div class="worklog-entry-meta"><span><i data-lucide="clipboard-list"></i>${CATEGORY_LABELS[entry.category] || "기타"}</span>${site}${workers}${photoCount}<button type="button" data-worklog-ics="${entry.id}">캘린더 추가</button></div>
+      <div class="worklog-entry-meta"><span><i data-lucide="clipboard-list"></i>${escapeHtml(clientName(entry))}${entry.prime?" · 원청 "+escapeHtml(entry.prime):""}${entry.endDate&&entry.endDate!==entry.date?" · "+escapeHtml(entry.date+" ~ "+entry.endDate):""}</span>${site}${workers}${photoCount}<button type="button" data-worklog-ics="${entry.id}">캘린더 추가</button></div>
       ${photos ? `<div class="worklog-entry-photos">${photos}</div>` : ""}
     </article>`;
   }
@@ -276,6 +315,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const field = form.elements.namedItem(key);
       if (field && typeof value !== "object") field.value = value ?? "";
     }
+    form.elements.directClient.value=entry?clientOf(entry):(["거래처 미지정","복수 거래처"].includes(filter.value)?"":filter.value);
+    form.elements.endDate.value=values.endDate&&values.endDate!==values.date?values.endDate:"";
+    form.elements.endDate.min=values.date;
     state.formPhotos = [...(values.photos || [])];
     dialog.querySelector("[data-worklog-dialog-title]").textContent = entry ? "일정·업무일지 수정" : "새 일정·업무일지";
     deleteButton.hidden = !entry || state.preview;
@@ -369,6 +411,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       id: String(data.get("id") || ""),
       title: String(data.get("title") || "").trim(),
       date: String(data.get("date") || ""),
+      endDate:String(data.get("endDate")||data.get("date")),
+      directClient:String(data.get("directClient")||"").trim(),
+      prime:String(data.get("prime")||"").trim(),
       category: String(data.get("category") || "field"),
       site: String(data.get("site") || "").trim(),
       workers: String(data.get("workers") || "").trim(),
@@ -388,7 +433,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   function downloadIcs(entry) {
     const startDate = compactDate(entry.date);
     const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SNPLUS//Field Work Log//KO", "CALSCALE:GREGORIAN", "BEGIN:VEVENT", `UID:${entry.id}@snplus.ai.kr`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")}`];
-    lines.push(`DTSTART;VALUE=DATE:${startDate}`, `DTEND;VALUE=DATE:${compactDate(addDays(entry.date, 1))}`);
+    lines.push(`DTSTART;VALUE=DATE:${startDate}`, `DTEND;VALUE=DATE:${compactDate(addDays(entry.endDate||entry.date, 1))}`);
     lines.push(`SUMMARY:${icsEscape(entry.title)}`);
     if (entry.site) lines.push(`LOCATION:${icsEscape(entry.site)}`);
     if (entry.description || entry.workers) lines.push(`DESCRIPTION:${icsEscape([entry.description, entry.workers && `참여자: ${entry.workers}`].filter(Boolean).join("\n"))}`);
@@ -435,7 +480,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   document.querySelectorAll("[data-worklog-month]").forEach((button) => {
     button.addEventListener("click", () => {
       state.visibleMonth = new Date(state.visibleMonth.getFullYear(), state.visibleMonth.getMonth() + (button.dataset.worklogMonth === "next" ? 1 : -1), 1);
-      renderCalendar();
+      state.selectedDate=dateKey(state.visibleMonth);
+      render();
     });
   });
 
@@ -468,16 +514,18 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     }
   });
 
-  photoInput.addEventListener("change", async () => {
+  form.elements.date.onchange=()=>{form.elements.endDate.min=form.elements.date.value;};
+  for(const picker of [photoInput,document.querySelector("#sn-album")]) picker.addEventListener("change", async () => {
     const remaining = MAX_PHOTOS - state.formPhotos.length - state.pendingPhotos.length;
-    const files = Array.from(photoInput.files || []).slice(0, Math.max(0, remaining));
-    photoInput.value = "";
+    const files = Array.from(picker.files || []).slice(0, Math.max(0, remaining));
+    picker.value = "";
     if (!files.length) {
       showToast(remaining <= 0 ? "현장사진은 최대 6장까지 등록할 수 있습니다." : "사진을 선택하지 않았습니다.");
       return;
     }
 
     try {
+      submitButton.disabled=true;
       for (const file of files) {
         state.pendingPhotos.push(await optimizePhoto(file));
       }
@@ -485,7 +533,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       showToast(`${files.length}장의 사진을 준비했습니다.`);
     } catch {
       showToast("이 사진은 처리하지 못했습니다. JPEG 사진으로 다시 선택해 주세요.");
-    }
+    } finally {submitButton.disabled=false;}
   });
 
   form.addEventListener("submit", async (event) => {
@@ -510,6 +558,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       clearPendingPhotos();
       dialog.close();
       if (result.entry && state.loaded) {
+        if(!matches(result.entry))filter.value="";
+        if(!spans(result.entry,state.selectedDate))state.selectedDate=result.entry.date;
+        state.visibleMonth=parseDate(state.selectedDate);state.visibleMonth.setDate(1);
         state.entries = [result.entry, ...state.entries.filter((entry) => entry.id !== result.entry.id)]
           .sort((left, right) => `${left.date} ${left.title}`.localeCompare(`${right.date} ${right.title}`, "ko"));
         state.loaded = true;
@@ -565,6 +616,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     reset() {
       ignorePendingReload();
       state.entries = [];
+      filter.value="";render();
       state.loaded = false;
       clearPendingPhotos();
       if (dialog.open) dialog.close();
