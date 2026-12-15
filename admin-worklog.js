@@ -614,16 +614,30 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
   async function originals(url,files,progress){
     validFiles(files);
-    const photos=[],chunk=3*1024*1024;
-    for(const file of files){
-      const id=crypto.randomUUID(),parts=[];
-      for(let i=0;i*chunk<file.size;i++){
-        progress((photos.length+1)+" / "+files.length+" · "+Math.round(i*chunk/file.size*100)+"%");
-        const result=await fetchJson(url+"&part="+i+"&id="+id,{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Image-Type":file.type},body:file.slice(i*chunk,(i+1)*chunk)});
-        parts.push({size:result.size,proof:result.proof});
+    const jobs=[],chunk=3*1024*1024;
+    let total=0,done=0,next=0,failure;
+    const photos=files.map(file=>{
+      const photo={id:crypto.randomUUID(),type:file.type,name:file.name,parts:[]};
+      total+=file.size;
+      for(let i=0;i*chunk<file.size;i++)jobs.push({photo,file,i});
+      return photo;
+    });
+    const report=()=>progress(files.length+"장 전송 · "+Math.floor(100*done/total)+"%");
+    async function worker(){
+      while(!failure&&next<jobs.length){
+        const {photo,file,i}=jobs[next++];
+        try{
+          const part=file.slice(i*chunk,(i+1)*chunk);
+          const result=await fetchJson(url+"&part="+i+"&id="+photo.id,{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Image-Type":file.type},body:part});
+          if(result.size!==part.size)throw Error("전송된 파일 크기가 다릅니다.");
+          photo.parts[i]={size:result.size,proof:result.proof};
+          done+=part.size;report();
+        }catch(e){failure=e}
       }
-      photos.push({id,type:file.type,name:file.name,parts});
     }
+    if(total)report();
+    await Promise.all(Array.from({length:Math.min(3,jobs.length)},worker));
+    if(failure)throw failure;
     progress("기록 저장 중");
     return photos;
   }
@@ -741,6 +755,15 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       '<div style="min-width:0"><button type="button" data-view-photo style="display:block;padding:0;width:100%;overflow:hidden;border:1px solid #c3d9d8;background:#edf5f5;color:#096559;border-radius:12px"><img loading="'+(i<2?'eager':'lazy')+'" style="display:block;width:100%;height:168px;object-fit:contain" src="'+esc(src)+'" alt="'+esc(name||"현장사진")+'"><span style="display:block;padding:9px">'+(author?esc(author)+' · ':'')+'눌러서 확대</span></button><a style="display:block;text-align:center;padding:10px;color:#246079" href="'+esc(download)+'" download>휴대폰에 원본 저장</a></div>'
     ).join("")+'</div>';
   }
+  const recentImages=new Map();
+  function rememberImage(key,file){
+    if(!file||!/^image\/(jpeg|png|webp|avif)$/.test(file.type)||recentImages.has(key))return;
+    if(recentImages.size>=10){
+      const oldest=recentImages.keys().next().value;
+      URL.revokeObjectURL(recentImages.get(oldest));recentImages.delete(oldest);
+    }
+    recentImages.set(key,URL.createObjectURL(file));
+  }
   function toolsClose(){
     if(viewer.open)viewer.close();
     screen++;
@@ -749,7 +772,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
   pane.oncancel=e=>{if(working)e.preventDefault();else toolsClose()};
   const toolsButton=(area,label)=>'<button type="button" class="sn-bill-btn" data-tools="'+area+'">'+label+'</button>';
-  async function toolsOpen(area,entry="",day=state.selectedDate,filterDate=""){
+  async function toolsOpen(area,entry="",day=state.selectedDate,filterDate="",snapshot=null){
     if(state.preview)return showToast("로그인 후 사용할 수 있습니다.");
     const token=++screen;
     const task=state.entries.find(e=>e.id===entry);
@@ -762,7 +785,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(!pane.open)pane.showModal();
     const body=pane.querySelector(".toolbody");
     let data;
-    try{data=await fetchJson(url)}catch(e){if(token===screen)body.textContent=e.message;return}
+    try{data=snapshot||await fetchJson(url)}catch(e){if(token===screen)body.textContent=e.message;return}
     if(token!==screen)return;
     const records=data.records;
     if(order||inbound)orders=records;if(leave)absences=records;if(order||leave||inbound)drawChart();
@@ -837,7 +860,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(daily){
       const shots=relevant.flatMap(r=>(r.photos||[]).filter(f=>f.type!=="application/pdf").map(f=>{
         const src=url+"&record="+r.id+"&file="+f.id;
-        return {src:src+"&preview=1",name:f.name,author:r.name,download:src+"&download=1"};
+        return {src:recentImages.get(f.id)||src+"&preview=1",name:f.name,author:r.name,download:src+"&download=1"};
       }));
       const old=(task.photos||[]).map(f=>({src:photoUrl(f),name:f.name,download:photoUrl(f)}));
       const pictures=(shots.length?'<h4>'+esc(day)+' 현장사진 '+shots.length+'장</h4>'+gallery(shots):"")+
@@ -924,8 +947,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         working=true;pane.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=true);
         try{
           record.photos=await originals(url,files,msg=>out.textContent=msg);
-          await postRecord(url,record);
-          if(token===screen){if(daily){task.dailyPhotos=(task.dailyPhotos||0)+record.photos.length;render()}showToast("저장했습니다.");await toolsOpen(area,entry,day)}
+          const savedRecord=await postRecord(url,record);
+          if(token===screen&&daily)savedRecord.item?.photos?.forEach((photo,i)=>rememberImage(photo.id,files[i]));
+          if(token===screen){if(daily){task.dailyPhotos=(task.dailyPhotos||0)+record.photos.length;render()}showToast("저장했습니다.");await toolsOpen(area,entry,day,"",daily&&savedRecord.item?{...data,records:[savedRecord.item,...records]}:null)}
         }catch(e){out.textContent=e.message+" · 입력 내용 확인 후 다시 저장하세요."}
         finally{working=false;pane.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=false)}
       };
@@ -1056,8 +1080,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     for(const r of rows.sort((a,b)=>b.date.localeCompare(a.date)||a.author.localeCompare(b.author,"ko"))){
       const link=document.createElement("a");
       link.href=receiptApi+"&key="+encodeURIComponent(r.key);
-      link.onclick=e=>{e.preventDefault();showPhoto(link.href,"영수증",r)};
-      const image=document.createElement("img");image.loading="lazy";image.src=link.href;image.alt="영수증 확대";
+      link.onclick=e=>{e.preventDefault();showPhoto(image.src,"영수증",r,r.key)};
+      const image=document.createElement("img");image.loading="lazy";image.src=recentImages.get(r.key)||link.href;image.alt="영수증 확대";
       const title=billName(r.entry);
       link.append(image,document.createTextNode(r.date+" · "+r.author+"\n"+title+"\n"+(r.amount?r.amount.toLocaleString("ko-KR")+"원":"금액 미입력")));
       const save=document.createElement("a");save.href=link.href+"&download=1";save.download="";save.textContent="휴대폰에 원본 저장";
@@ -1138,9 +1162,15 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const token=epoch;
     lockBill(true);billEl("status").textContent="저장 중…";
     try{
-      const [file]=await originals(current.url,[draft.blob],msg=>billEl("status").textContent=msg);
-      const row=await fetchJson(current.url+"&upload="+file.id+"&count="+file.parts.length,{method:"POST",headers:{"X-Amount":amount},body:"{}"});
+      let row;
+      if(draft.blob.size<=4*1024*1024){
+        row=await fetchJson(current.url+"&direct=1",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Amount":amount},body:draft.blob});
+      }else{
+        const [file]=await originals(current.url,[draft.blob],msg=>billEl("status").textContent=msg);
+        row=await fetchJson(current.url+"&upload="+file.id+"&count="+file.parts.length,{method:"POST",headers:{"X-Amount":amount},body:"{}"});
+      }
       if(token!==epoch)return;
+      rememberImage(row.key,draft.blob);
       if(!current.rows.some(r=>r.key===row.key))current.rows.unshift(row);syncBillTotal();clearBill();drawBills();cumulative();
       billEl("status").textContent="영수증을 저장했습니다.";
     }catch(e){if(token===epoch)billEl("status").textContent=e.message+" · 저장 내역을 확인한 뒤 다시 시도하세요.";}
@@ -1351,6 +1381,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     reset() {
       ignorePendingReload();
       if(transfer.open)transfer.close();if(viewer.open)viewer.close();toolsClose();epoch++;if(bills.open)bills.close();
+      for(const href of recentImages.values())URL.revokeObjectURL(href);
+      recentImages.clear();
       state.entries = [];
       orders=[];absences=[];projectFilter.value="";filter.value="";render();
       state.loaded = false;

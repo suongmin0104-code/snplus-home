@@ -233,22 +233,28 @@ async function receipts(req,res,auth) {
     const count=Number(q.count);
     if(!Number.isInteger(count)||count<1||count>10)return fail("사진 크기 오류");
     const chunks=[];
-    for(let i=0;i<count;i++){
-      const file=await get(partKey(i),{access:"private",useCache:false});
-      if(!file?.stream)return fail("사진을 다시 선택하세요.");
-      chunks.push(Buffer.from(await new Response(file.stream).arrayBuffer()));
-      paths.push(partKey(i));
+    for(let start=0;start<count;start+=4){
+      const batch=await Promise.all(Array.from({length:Math.min(count-start,4)},async(_,n)=>{
+        const file=await get(partKey(start+n),{access:"private",useCache:false});
+        return file?.stream?Buffer.from(await new Response(file.stream).arrayBuffer()):null;
+      }));
+      if(batch.some(b=>!b))return fail("사진을 다시 선택하세요.");
+      chunks.push(...batch);
     }
+    for(let i=0;i<count;i++)paths.push(partKey(i));
     body=Buffer.concat(chunks);
+  }else{
+    body=await readBinaryBody(req,q.direct==="1"?4*1024*1024:MAX_PHOTO_BYTES);
+  }
+  if(q.upload||q.direct==="1"){
     ext=Object.keys(receiptTypes).find(x=>matchesImageSignature(body,receiptTypes[x]));
     if(!ext&&body.toString("ascii",4,8)==="ftyp"){
       const brand=body.toString("ascii",8,12);
       if(["heic","heix","hevc","hevx","mif1","msf1"].includes(brand))ext=brand==="mif1"?"heif":"heic";
       if(["avif","avis"].includes(brand))ext="avif";
     }
-    if(!ext){await del(paths);return fail("영수증 사진 형식을 확인하세요.");}
+    if(!ext){if(paths.length)await del(paths);return fail("영수증 사진 형식을 확인하세요.");}
   }else{
-    body=await readBinaryBody(req);
     if(!matchesImageSignature(body,"image/jpeg"))return fail("영수증 사진을 확인하세요.");
   }
   const name=Buffer.from(String(user.name||"직원").slice(0,40)).toString("base64url");
