@@ -1,4 +1,6 @@
 {
+  "crons": [{"path":"/api/admin/storage","schedule":"10 18 * * *"}],
+  "functions": {"api/admin/storage.js":{"maxDuration":300}},
   "rewrites": [
     {
       "source": "/bollard",

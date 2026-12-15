@@ -1,3 +1,4 @@
+import {storagePanel,refreshStorage} from "./admin-storage.js";
 import {
   ArrowRight,
   Building2,
@@ -399,6 +400,7 @@ const modulePermissions = {
 };
 
 function setAuthState(value) {
+  storagePanel(value==="authenticated"&&state.overview!==previewOverview?state.user:null);
   const leaving=body.dataset.authState==="authenticated"&&value!=="authenticated";
   body.dataset.authState = value;
   if(leaving){
@@ -679,7 +681,7 @@ function showModule(moduleName) {
   closeMobileMenu();
   document.querySelector("#admin-main")?.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: "smooth" });
-  if (requested === "dashboard") scheduleCosts();
+  if (requested === "dashboard") {scheduleCosts();refreshStorage();}
   if (requested === "tasks") worklog?.activate();
   if (["estimate", "production", "inventory"].includes(requested)) operations?.activate(requested);
   if (requested === "users") userManagement?.activate();
@@ -957,6 +959,7 @@ document.querySelector("[data-refresh]")?.addEventListener("click", async (event
   try {
     if (state.currentModule === "dashboard") {
       await loadOverview({ notify: true });
+      refreshStorage(true);
     } else if (state.currentModule === "tasks") {
       await worklog.reload({ notify: true });
     } else if (["estimate", "production", "inventory"].includes(state.currentModule)) {

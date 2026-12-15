@@ -1,3 +1,4 @@
+import {recycle} from "../../lib/sn-vault.js";
 import {listedRecord, mapLimited} from "../../lib/portal-records.js";
 import {heicPreview} from "../../lib/heic-preview.js";
 import { createHmac, randomUUID } from "node:crypto";
@@ -358,7 +359,7 @@ export default async function handler(req, res) {
       if (!isWorklogPhotoPath(path)) {
         return sendJson(res, 400, { ok: false, message: "삭제할 사진 정보가 올바르지 않습니다." });
       }
-      await del(path);
+      await recycle(path);
       return sendJson(res, 200, { ok: true });
     }
 

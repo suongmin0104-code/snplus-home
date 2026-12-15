@@ -1,3 +1,4 @@
+import {recycle} from "../../lib/sn-vault.js";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
@@ -85,7 +86,7 @@ export default async function handler(req, res) {
 
     if (req.method === "DELETE") {
       if (!isInventoryPhotoPath(path)) return sendJson(res, 400, { ok: false, message: "삭제할 제품사진 정보가 올바르지 않습니다." });
-      await del(path);
+      await recycle(path);
       return sendJson(res, 200, { ok: true });
     }
 

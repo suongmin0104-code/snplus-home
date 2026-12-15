@@ -134,3 +134,18 @@ dialog button[hidden]{display:none!important}
     contain-intrinsic-block-size: auto 160px;
   }
 }
+#sn-storage{background:white;border:1px solid #d4e3e2;padding:18px;border-radius:14px;margin:18px 0;color:#183438;line-height:1.6;overflow-wrap:anywhere}
+#sn-storage[hidden]{display:none}
+#sn-storage :is(.vault-head,.vault-line,form){display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+#sn-storage h2{font-size:20px;margin:0}
+#sn-storage h3{margin:20px 0 7px;font-size:17px}
+#sn-storage :is(button,a,input,summary){font:inherit;border:1px solid #a4c9c5;border-radius:10px;padding:10px;background:#f0faf8;color:#075950;font-weight:700;cursor:pointer;min-height:44px}
+#sn-storage a{display:block;text-align:center;margin-top:10px}
+#sn-storage input{width:112px;background:white}
+#sn-storage progress{accent-color:#07877c;width:100%;display:block;margin:8px 0}
+#sn-storage .vault-summary>strong{font-size:23px;color:#075950}
+#sn-storage b{display:block;padding:12px;background:#fff1db;color:#923b08}
+#sn-storage small{display:block;color:#51696c}
+#sn-storage .vault-line{border-bottom:1px solid #e1ebe9;padding:10px 0}
+#sn-storage .vault-line span{flex:1;min-width:130px}
+#sn-cost-warning{background:#fff1db;color:#813909;border:1px solid #e6bb7e;border-radius:12px;display:block;font:inherit;font-weight:700;padding:14px;width:100%;cursor:pointer}
