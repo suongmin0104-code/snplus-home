@@ -66,7 +66,7 @@ function safeFileName(value) {
 
 const receiptTypes={jpg:"image/jpeg",png:"image/png",webp:"image/webp",heic:"image/heic",heif:"image/heif",avif:"image/avif"};
 const receiptRoot = "admin-receipts/v1/";
-const receiptPattern = /^(\d{4}-\d{2}-\d{2})\/(factory|[A-Za-z0-9_-]{8,80})\/([a-f0-9]{64})\/([A-Za-z0-9_-]{1,200})\.(\d{1,10})\.([a-f0-9-]{36})\.(jpg|heic|heif|png|webp|avif)$/;
+const receiptPattern = /^(\d{4}-\d{2}-\d{2})\/(factory|outing|[A-Za-z0-9_-]{8,80})\/([a-f0-9]{64})\/([A-Za-z0-9_-]{1,200})\.(\d{1,10})\.([a-f0-9-]{36})\.(jpg|heic|heif|png|webp|avif)$/;
 async function receipts(req,res,auth) {
   const {user,config}=auth;
   const actor=createHmac("sha256",config.sessionSecret).update(String(user.id)).digest("hex");
@@ -75,7 +75,7 @@ async function receipts(req,res,auth) {
   const q=req.query;
   const day=String(q.day||"");
   const entry=String(q.entryId||"");
-  const factory=entry==="factory";
+  const standalone=entry==="factory"||entry==="outing";
   res.setHeader("Cache-Control","private, no-store");
   const canFill=m=>canRead(m)&&(m[3]===actor||user.role==="owner"||user.canCreateStaff===true);
   const amountRoot="admin-receipt-values/v1/";
@@ -130,7 +130,7 @@ async function receipts(req,res,auth) {
   }
   if(req.method==="GET"){
     if(q.summary==="1"){
-      if(!factory&&!isWorklogId(entry))return fail("현장을 확인하세요.");
+      if(!standalone&&!isWorklogId(entry))return fail("현장을 확인하세요.");
       let cursor,total=0,count=0,missing=0;const blanks=[];
       do{
         const page=await list({prefix:receiptRoot,cursor,limit:1000});
@@ -160,7 +160,7 @@ async function receipts(req,res,auth) {
       return sendJson(res,200,{ok:true,counts});
     }
     const month=String(q.month||"");
-    if(!/^\d{4}-\d\d$/.test(month) && !(/^\d{4}-\d\d-\d\d$/.test(day)&&(factory||isWorklogId(entry))))return fail("날짜를 확인하세요.");
+    if(!/^\d{4}-\d\d$/.test(month) && !(/^\d{4}-\d\d-\d\d$/.test(day)&&(standalone||isWorklogId(entry))))return fail("날짜를 확인하세요.");
     const prefix=receiptRoot+(month&&/^\d{4}-\d\d$/.test(month)?month+"-":day+"/"+entry+"/");
     let cursor;const rows=[];
     do{
@@ -176,9 +176,9 @@ async function receipts(req,res,auth) {
     return sendJson(res,200,{ok:true,rows,owner:user.role==="owner"});
   }
   if(req.method!=="POST")return fail("지원하지 않는 요청입니다.",405);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||(!factory&&!isWorklogId(entry)))return fail("일정을 확인하세요.");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||(!standalone&&!isWorklogId(entry)))return fail("일정을 확인하세요.");
   if(!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day)return fail("날짜를 확인하세요.");
-  if(!factory){
+  if(!standalone){
     const work=await readWorklog(entry);
     if(!work||work.excludedDates?.includes(day)||day<work.date||day>(work.endDate||work.date))return fail("등록할 현장 일정을 다시 확인하세요.");
   }

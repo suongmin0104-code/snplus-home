@@ -308,7 +308,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   function paintBillTotals(){
     for(const button of list.querySelectorAll("[data-bill]")){
       const n=billTotals.get(button.dataset.bill);
-      button.textContent="영수증 촬영 · 등록 내역"+(n?" "+n+"장":"");
+      button.textContent=(button.dataset.bill==="outing"?"외근·기타 카드 영수증":"영수증 촬영 · 등록 내역")+(n?" "+n+"장":"");
     }
   }
   function syncBillTotal(){
@@ -335,7 +335,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const entries = entriesForSelectedDate();
     list.innerHTML = entries.length
       ? entries.map(entryMarkup).join("")
-      : `<div class="worklog-empty"><i data-lucide="calendar-check-2"></i><strong>등록된 일정이 없습니다.</strong><span>선택한 날짜에 현장 작업이나 할 일을 추가하세요.</span></div>`;
+      : `<div class="worklog-empty"><i data-lucide="calendar-check-2"></i><strong>등록된 일정이 없습니다.</strong><span>일정 없이도 위 버튼에서 영수증을 등록할 수 있습니다.</span></div>`;
+    list.insertAdjacentHTML("afterbegin",'<button type="button" class="sn-bill-btn" data-bill="outing">외근·기타 카드 영수증</button>');
     refreshIcons();
     refreshBillTotals();
   }
@@ -958,7 +959,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const value=key==="초기화"?"":key==="지우기"?old.slice(0,-1):(old+key).replace(/^0+(?=\d)/,"");
     if(value.length<=10)setMoney(value);
   };
-  const billName=id=>id==="factory"?"공장 카드 영수증":state.entries.find(e=>e.id===id)?.title||"기존 일정 "+id.slice(-6);
+  const billName=id=>id==="outing"?"외근·기타 카드 영수증":id==="factory"?"공장 카드 영수증":state.entries.find(e=>e.id===id)?.title||"기존 일정 "+id.slice(-6);
   async function cumulative(){
     const target=current,box=billEl("summary"),seq=++target.seq;
     box.hidden=!target.entryId;
@@ -967,7 +968,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     try{
       const data=await fetchJson(receiptApi+"&summary=1&entryId="+encodeURIComponent(target.entryId));
       if(target!==current||seq!==target.seq)return;
-      box.textContent=(target.entryId==="factory"?"공장 카드":"이 현장")+" 전체 기간 · "+won(data.total)+" ("+data.count+"장"+(data.missing?", 금액 미입력 "+data.missing+"장":"")+")";
+      box.textContent=(target.entryId==="factory"?"공장 카드":target.entryId==="outing"?"외근·기타":"이 현장")+" 전체 기간 · "+won(data.total)+" ("+data.count+"장"+(data.missing?", 금액 미입력 "+data.missing+"장":"")+")";
     }catch{if(target===current&&seq===target.seq)box.textContent="누적 금액을 불러오지 못했습니다."}
   }
   function clearBill(){
@@ -1043,7 +1044,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         const el=document.createElement("div"),num=document.createElement("b");
         el.className="bill-cost";num.textContent=won(value);el.append(label,num);box.append(el);
       };
-      line("현장 합계",sum-factory);line("공장 카드",factory);
+      const outing=groups.get("outing")||0;
+      line("현장 합계",sum-factory-outing);line("공장 카드",factory);line("외근·기타",outing);
+      groups.delete("outing");
       groups.delete("factory");
       for(const [id,n] of [...groups].sort((a,b)=>b[1]-a[1])){
         const task=state.entries.find(e=>e.id===id);
@@ -1055,7 +1058,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       link.href=receiptApi+"&key="+encodeURIComponent(r.key);
       link.onclick=e=>{e.preventDefault();showPhoto(link.href,"영수증",r)};
       const image=document.createElement("img");image.loading="lazy";image.src=link.href;image.alt="영수증 확대";
-      const title=r.entry==="factory"?"공장 카드 영수증":state.entries.find(e=>e.id===r.entry)?.title||"기존 일정";
+      const title=billName(r.entry);
       link.append(image,document.createTextNode(r.date+" · "+r.author+"\n"+title+"\n"+(r.amount?r.amount.toLocaleString("ko-KR")+"원":"금액 미입력")));
       const save=document.createElement("a");save.href=link.href+"&download=1";save.download="";save.textContent="휴대폰에 원본 저장";
       box.append(link);
@@ -1067,24 +1070,25 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       box.append(save);
     }
   }
+  const outingBill={id:"outing",title:"외근·기타 카드 영수증"};
   const factoryBill={id:"factory",title:"공장 카드 영수증"};
   billEl("factory").onclick=()=>openBills(factoryBill,todayKey());
   billEl("date").onchange=event=>{
     const input=event.target;
     if(busy||!input.value||!input.validity.valid||input.value.length!==10){input.value=current.day;return;}
-    if(input.value!==current.day)openBills(factoryBill,input.value);
+    if(input.value!==current.day)openBills(current.entryId==="outing"?outingBill:factoryBill,input.value);
   };
-  async function openBills(entry,factoryDate){
+  async function openBills(entry,cardDate){
     if(state.preview)return showToast("로그인 후 영수증을 등록할 수 있습니다.");
     const token=++epoch;
-    const factory=entry===factoryBill;
-    if(!factory||!bills.open)clearBill();
-    billEl("datewrap").hidden=!factory;
-    if(factory)billEl("date").value=factoryDate;
-    const day=factory?factoryDate:state.selectedDate,month=dateKey(state.visibleMonth).slice(0,7);
+    const standalone=entry===factoryBill||entry===outingBill;
+    if(!standalone||!bills.open)clearBill();
+    billEl("datewrap").hidden=!standalone;
+    if(standalone)billEl("date").value=cardDate;
+    const day=standalone?cardDate:state.selectedDate,month=dateKey(state.visibleMonth).slice(0,7);
     const url=receiptApi+(entry?"&day="+day+"&entryId="+encodeURIComponent(entry.id):"&month="+month);
     current={url,rows:[],entryId:entry?.id,day,month,seq:0};cumulative();
-    billEl("title").textContent=factory?"공장 카드 영수증":entry?"영수증 등록":month+" 영수증";
+    billEl("title").textContent=standalone?entry.title:entry?"영수증 등록":month+" 영수증";
     billEl("info").textContent=entry?day+" · "+entry.title+" · 로그인한 전 직원이 영수증을 볼 수 있습니다.":"사진을 누르면 크게 볼 수 있습니다.";
     billEl("new").hidden=!entry;
     billEl("list").replaceChildren();
@@ -1145,6 +1149,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   list.addEventListener("click", (event) => {
     const bill=event.target.closest("[data-bill]");
     if(bill){
+      if(bill.dataset.bill==="outing")return openBills(outingBill,state.selectedDate);
       const row=state.entries.find(e=>e.id===bill.dataset.bill);
       if(row)openBills(row);
       return;
