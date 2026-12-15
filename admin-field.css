@@ -113,3 +113,16 @@ dialog button[hidden]{display:none!important}
 .sn-end-tools output.warn{color:#a13813;font-weight:700}
 .sn-end-tools button:disabled{opacity:.45}
 #skip-days [data-days]{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;max-height:210px;overflow:auto}
+
+#sn-costs{background:white;color:#163134;border:1px solid #dae4e4;border-radius:14px;padding:clamp(12px,3vw,24px);margin:16px 0;min-width:0}
+#sn-costs header,#sn-costs .cost-totals{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#sn-costs h2{font-size:19px;margin:0}
+#sn-costs input{background:white;color:#163134;border:1px solid #cad9db;border-radius:8px;padding:8px;min-width:0;max-width:100%;font-size:16px}
+#sn-costs .cost-totals{background:#e8f6f3;color:#096455;padding:14px;border-radius:10px;margin:14px 0}
+#sn-costs .cost-totals strong{display:block;font-size:clamp(17px,4vw,23px);margin-top:5px}
+#sn-costs table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:clamp(12px,3.3vw,15px);font-variant-numeric:tabular-nums}
+#sn-costs :is(th,td){text-align:right;padding:12px 2px;border-bottom:1px solid #e2ecec;white-space:normal;overflow-wrap:anywhere}
+#sn-costs :is(th,td):first-child{text-align:left;width:36%;word-break:keep-all}
+#sn-costs small{display:block;font-size:12px;color:#597173;margin-top:6px}
+#sn-costs .cost-sub{font-weight:bold;background:#f0f6f6}
+#sn-costs p{font-size:13px;line-height:1.6;color:#526768;margin:10px 0 0}

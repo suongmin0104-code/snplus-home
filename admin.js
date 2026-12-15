@@ -382,6 +382,7 @@ const modulePermissions = {
 
 function setAuthState(value) {
   body.dataset.authState = value;
+  loadCosts();
 }
 
 function canUsePermission(permission) {
@@ -558,6 +559,50 @@ function escapeTableText(value) {
     .replace(/'/g, "&#039;");
 }
 
+const costs=document.querySelector("#sn-costs");
+const costBody=costs.querySelector("[data-cost-body]"),costMonth=costs.querySelector("input");
+let spending=[],costRequest=0;
+function koreaMonth(){
+  return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit"}).format(new Date()).slice(0,7);
+}
+function paintCosts(){
+  const month=costMonth.value||koreaMonth();
+  costMonth.value=month;
+  const money=n=>n.toLocaleString("ko-KR");
+  const rows=spending.map(s=>({...s,selected:s.months[month]?.sum||0,all:Object.values(s.months).reduce((n,b)=>n+b.sum,0)}));
+  const sites=rows.filter(s=>!["factory","outing"].includes(s.id)).sort((a,b)=>b.selected-a.selected||b.all-a.all);
+  const sum=(arr,k)=>arr.reduce((n,r)=>n+r[k],0);
+  const missing=rows.reduce((n,r)=>n+(r.months[month]?.missing||0),0);
+  const missingAll=rows.reduce((n,r)=>n+Object.values(r.months).reduce((v,b)=>v+b.missing,0),0);
+  const line=(name,x,y,detail="",cls="")=>'<tr class="'+cls+'"><td>'+escapeTableText(name)+(detail?'<small>'+escapeTableText(detail)+'</small>':'')+'</td><td>'+money(x)+'</td><td>'+money(y)+'</td></tr>';
+  let html='<div class="cost-totals"><div>선택 월 합계<strong>'+money(sum(rows,"selected"))+'원</strong></div><div>전체 기간 누적<strong>'+money(sum(rows,"all"))+'원</strong></div></div>';
+  html+='<table><thead><tr><th>현장별 지출 (원)</th><th>'+Number(month.slice(5))+'월</th><th>전체 누적</th></tr></thead><tbody>';
+  for(const site of sites)html+=line(site.title,site.selected,site.all,site.detail);
+  html+=line("현장 소계",sum(sites,"selected"),sum(sites,"all"),"","cost-sub");
+  for(const [id,label] of [["factory","공장 카드"],["outing","외근·기타"]]){
+    const r=rows.find(x=>x.id===id);
+    html+=line(label,r?.selected||0,r?.all||0);
+  }
+  costBody.innerHTML=html+'</tbody></table><p>영수증에 입력한 금액 기준 · 현장 일정별 집계<br>금액 미입력 영수증은 선택 월 '+missing+'장, 전체 '+missingAll+'장입니다.</p>';
+}
+costMonth.onchange=paintCosts;
+async function loadCosts(){
+  const seq=++costRequest;
+  spending=[];costBody.replaceChildren();
+  costs.hidden=body.dataset.authState!=="authenticated"||state.overview===previewOverview||!canUseModule("tasks");
+  if(costs.hidden){costMonth.value="";return}
+  if(!costMonth.value)costMonth.value=koreaMonth();
+  costMonth.disabled=true;costBody.textContent="영수증 집계 중…";
+  try{
+    const data=await fetchJson("/api/admin/worklog-photo?receipt=1&dashboard=1");
+    if(seq!==costRequest)return;
+    spending=data.sites;paintCosts();costMonth.disabled=false;
+  }catch{
+    if(seq!==costRequest)return;
+    costBody.innerHTML='<button type="button" class="secondary-button">지출 내역 다시 불러오기</button>';
+    costBody.querySelector("button").onclick=loadCosts;
+  }
+}
 function showModule(moduleName) {
   if (moduleName === "tax") {
     if (!canUseModule("tax")) {
@@ -585,6 +630,7 @@ function showModule(moduleName) {
   closeMobileMenu();
   document.querySelector("#admin-main")?.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: "smooth" });
+  if (requested === "dashboard") loadCosts();
   if (requested === "tasks") worklog?.activate();
   if (["estimate", "production", "inventory"].includes(requested)) operations?.activate(requested);
   if (requested === "users") userManagement?.activate();
@@ -670,6 +716,7 @@ function openIntegrationDialog(key) {
 async function loadOverview({ notify = false } = {}) {
   const overview = await fetchJson("/api/admin/overview");
   applyOverview(overview);
+  if(body.dataset.authState==="authenticated"&&state.currentModule==="dashboard")loadCosts();
   if (notify) showToast("업무 현황을 새로 확인했습니다.");
 }
 

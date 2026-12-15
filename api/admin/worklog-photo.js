@@ -129,6 +129,35 @@ async function receipts(req,res,auth) {
     return Readable.fromWeb(file.stream).pipe(res);
   }
   if(req.method==="GET"){
+    if(q.dashboard==="1"){
+      const rows=[];
+      let cursor;
+      do{
+        const page=await list({prefix:receiptRoot,cursor,limit:1000});
+        for(const file of page.blobs){
+          const key=file.pathname.slice(receiptRoot.length),m=receiptPattern.exec(key);
+          if(canRead(m))rows.push({key,month:m[1].slice(0,7),entry:m[2],amount:Number(m[5])});
+        }
+        cursor=page.hasMore?page.cursor:undefined;
+      }while(cursor);
+      await fillAmounts(rows,"");
+      const groups=new Map();
+      for(const r of rows){
+        if(!groups.has(r.entry))groups.set(r.entry,{id:r.entry,months:{}});
+        const months=groups.get(r.entry).months;
+        const bucket=months[r.month]??={sum:0,missing:0};
+        bucket.sum+=r.amount;
+        if(!r.amount)bucket.missing++;
+      }
+      const sites=[...groups.values()];
+      for(let i=0;i<sites.length;i+=12)await Promise.all(sites.slice(i,i+12).map(async site=>{
+        if(site.id==="factory"||site.id==="outing")return;
+        const work=await readWorklog(site.id);
+        site.title=work?.title||"기존 현장 "+site.id.slice(-6);
+        site.detail=[work?.directClient,work?.date].filter(Boolean).join(" · ");
+      }));
+      return sendJson(res,200,{ok:true,sites});
+    }
     if(q.summary==="1"){
       if(!standalone&&!isWorklogId(entry))return fail("현장을 확인하세요.");
       let cursor,total=0,count=0,missing=0;const blanks=[];
