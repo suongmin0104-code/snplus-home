@@ -353,14 +353,32 @@ function initializeMobileApp() {
   }
 }
 
-function refreshIcons() {
-  createIcons({
-    icons: iconSet,
-    attrs: {
-      "aria-hidden": "true",
-      "stroke-width": 2
+// Render a single SVG per distinct symbol. Existing SVGs stay attached.
+const iconTemplates = new Map();
+function refreshIcons(root = document) {
+  const placeholders = root.querySelectorAll("i[data-lucide]");
+  const staging = document.createElement("div");
+  for (const tag of placeholders) {
+    const name = tag.dataset.lucide;
+    if (iconTemplates.has(name)) continue;
+    const marker = document.createElement("i");
+    marker.dataset.lucide = name;
+    staging.append(marker);
+    iconTemplates.set(name, null);
+  }
+  if (staging.childElementCount) {
+    createIcons({root:staging,icons:iconSet,attrs:{"aria-hidden":"true","stroke-width":2}});
+    for (const svg of staging.querySelectorAll("svg")) iconTemplates.set(svg.dataset.lucide,svg);
+  }
+  for (const tag of placeholders) {
+    const icon = iconTemplates.get(tag.dataset.lucide)?.cloneNode(true);
+    if (!icon) continue;
+    if (tag.attributes.length > 1) for (const attr of tag.attributes) {
+      if (attr.name === "class") icon.classList.add(...tag.classList);
+      else icon.setAttribute(attr.name,attr.value);
     }
-  });
+    tag.replaceWith(icon);
+  }
 }
 
 refreshIcons();
@@ -381,8 +399,18 @@ const modulePermissions = {
 };
 
 function setAuthState(value) {
+  const leaving=body.dataset.authState==="authenticated"&&value!=="authenticated";
   body.dataset.authState = value;
-  loadCosts();
+  if(leaving){
+    worklog?.reset();
+    operations?.reset();
+    userManagement?.reset();
+    showModule("dashboard");
+  }
+  if(value!=="authenticated"){
+    costRequest++;costLast=0;costPending=false;spending=[];costBody.replaceChildren();costMonth.value="";costs.hidden=true;
+    costObserver?.disconnect();
+  } else scheduleCosts();
 }
 
 function canUsePermission(permission) {
@@ -452,6 +480,11 @@ async function fetchJson(url, options = {}) {
     error.payload = payload;
     throw error;
   }
+  if(options.method && options.method!=="GET" && (url==="/api/admin/worklog" || url.startsWith("/api/admin/worklog?id=") || url.startsWith("/api/admin/worklog-photo?receipt=1")) && !url.includes("&part=")){
+    costLast=0;
+    if(costPending){costRequest++;costPending=false}
+    if(state.currentModule==="dashboard")scheduleCosts();
+  }
   return payload;
 }
 
@@ -520,7 +553,7 @@ function applyOverview(overview) {
     recentEstimateBody.innerHTML = entries.length
       ? entries.map((entry) => `<tr><td>${String(entry.date || "").replaceAll("-", ".")}</td><td>${escapeTableText(entry.clientName || "미지정")}</td><td>${escapeTableText(entry.title || "")}</td></tr>`).join("")
       : `<tr class="empty-row"><td colspan="3"><i data-lucide="database-zap"></i><strong>${emptyTitle}</strong><span>${emptyCopy}</span></td></tr>`;
-    refreshIcons();
+    refreshIcons(recentEstimateBody);
   }
 
   for (const [key, integration] of Object.entries(overview.integrations ?? {})) {
@@ -586,22 +619,38 @@ function paintCosts(){
   costBody.innerHTML=html+'</tbody></table><p>영수증에 입력한 금액 기준 · 현장 일정별 집계<br>금액 미입력 영수증은 선택 월 '+missing+'장, 전체 '+missingAll+'장입니다.</p>';
 }
 costMonth.onchange=paintCosts;
-async function loadCosts(){
+let costPending=false,costLast=0;
+const costObserver=typeof IntersectionObserver==="function"?new IntersectionObserver(items=>{
+  if(items.some(i=>i.isIntersecting)&&state.currentModule==="dashboard"){
+    costObserver.disconnect();
+    loadCosts();
+  }
+},{rootMargin:"240px"}):null;
+function scheduleCosts(){
+  costs.hidden=body.dataset.authState!=="authenticated"||state.overview===previewOverview||!canUseModule("tasks");
+  if(costs.hidden||state.currentModule!=="dashboard")return;
+  if(!costMonth.value)costMonth.value=koreaMonth();
+  if(costLast&&Date.now()-costLast<30000)return;
+  if(!costLast){costMonth.disabled=true;costBody.textContent="영수증 집계 준비 중…"}
+  if(costObserver)costObserver.observe(costs);
+  else loadCosts();
+}
+async function loadCosts(force=false){
+  if(!force&&(costPending||(costLast&&Date.now()-costLast<30000)))return;
   const seq=++costRequest;
-  spending=[];costBody.replaceChildren();
   costs.hidden=body.dataset.authState!=="authenticated"||state.overview===previewOverview||!canUseModule("tasks");
   if(costs.hidden){costMonth.value="";return}
   if(!costMonth.value)costMonth.value=koreaMonth();
-  costMonth.disabled=true;costBody.textContent="영수증 집계 중…";
+  costPending=true;costMonth.disabled=true;costBody.textContent="영수증 집계 중…";
   try{
     const data=await fetchJson("/api/admin/worklog-photo?receipt=1&dashboard=1");
     if(seq!==costRequest)return;
-    spending=data.sites;paintCosts();costMonth.disabled=false;
+    spending=data.sites;paintCosts();costMonth.disabled=false;costLast=Date.now();
   }catch{
     if(seq!==costRequest)return;
     costBody.innerHTML='<button type="button" class="secondary-button">지출 내역 다시 불러오기</button>';
-    costBody.querySelector("button").onclick=loadCosts;
-  }
+    costLast=0;costBody.querySelector("button").onclick=()=>loadCosts(true);
+  }finally{if(seq===costRequest)costPending=false}
 }
 function showModule(moduleName) {
   if (moduleName === "tax") {
@@ -630,7 +679,7 @@ function showModule(moduleName) {
   closeMobileMenu();
   document.querySelector("#admin-main")?.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: "smooth" });
-  if (requested === "dashboard") loadCosts();
+  if (requested === "dashboard") scheduleCosts();
   if (requested === "tasks") worklog?.activate();
   if (["estimate", "production", "inventory"].includes(requested)) operations?.activate(requested);
   if (requested === "users") userManagement?.activate();
@@ -716,7 +765,7 @@ function openIntegrationDialog(key) {
 async function loadOverview({ notify = false } = {}) {
   const overview = await fetchJson("/api/admin/overview");
   applyOverview(overview);
-  if(body.dataset.authState==="authenticated"&&state.currentModule==="dashboard")loadCosts();
+  if(body.dataset.authState==="authenticated"&&state.currentModule==="dashboard")await loadCosts(true);
   if (notify) showToast("업무 현황을 새로 확인했습니다.");
 }
 
@@ -738,15 +787,7 @@ async function initialize() {
   }
 
   try {
-    const session = await fetchJson("/api/admin/session");
-    if (!session.configured) {
-      setAuthState("setup");
-      return;
-    }
-    if (!session.authenticated) {
-      setAuthState("login");
-      return;
-    }
+    // Overview already validates the session and reads the active employee.
     await loadOverview();
     setAuthState("authenticated");
   } catch (error) {
@@ -755,7 +796,7 @@ async function initialize() {
       return;
     }
     setAuthState("login");
-    if (loginMessage) {
+    if (loginMessage && error.status !== 401) {
       loginMessage.textContent = error.message === "ADMIN_API_UNAVAILABLE"
         ? "관리자 API를 확인할 수 없습니다. 배포 환경에서 다시 접속해 주세요."
         : "관리자 세션을 확인하지 못했습니다. 다시 로그인해 주세요.";
@@ -948,12 +989,8 @@ document.querySelector("[data-logout]")?.addEventListener("click", async () => {
   }
   state.overview = previewOverview;
   state.user = previewOverview.user;
-  worklog.reset();
-  operations.reset();
-  userManagement.reset();
   setAuthState("login");
   setAuthMode("login");
-  showModule("dashboard");
 });
 
 window.addEventListener("keydown", (event) => {

@@ -44,11 +44,7 @@ function setSystemState(message, tone = "") {
   else delete systemStateNode.dataset.tone;
 }
 
-function formatDate(value) {
-  if (!value) return "시간 미확인";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat("ko-KR", {
+const timestampFormat = new Intl.DateTimeFormat("ko-KR", {
     timeZone: "Asia/Seoul",
     year: "numeric",
     month: "2-digit",
@@ -56,7 +52,12 @@ function formatDate(value) {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false
-  }).format(date);
+  });
+function formatDate(value) {
+  if (!value) return "시간 미확인";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return timestampFormat.format(date);
 }
 
 function cleanPhone(value) {
@@ -246,12 +247,14 @@ function renderInquiry(entry) {
   return article;
 }
 
+const inquirySearch = new WeakMap();
+const inquiryCards = new WeakMap();
 function filteredEntries() {
   const query = state.query.trim().toLocaleLowerCase("ko");
   return state.entries.filter((entry) => {
     if (state.filter !== "all" && entry.status !== state.filter) return false;
     if (!query) return true;
-    const haystack = [
+    const haystack = inquirySearch.get(entry) ?? [
       entry.leadId,
       entry.companyName,
       entry.contactName,
@@ -266,6 +269,7 @@ function filteredEntries() {
       entry.message,
       entry.utmTerm
     ].join(" ").toLocaleLowerCase("ko");
+    inquirySearch.set(entry,haystack);
     return haystack.includes(query);
   });
 }
@@ -287,7 +291,10 @@ function updateSummary() {
 
 function render() {
   const entries = filteredEntries();
-  listNode.replaceChildren(...entries.map(renderInquiry));
+  listNode.replaceChildren(...entries.map(entry=>{
+    if(!inquiryCards.has(entry))inquiryCards.set(entry,renderInquiry(entry));
+    return inquiryCards.get(entry);
+  }));
   listNode.setAttribute("aria-busy", "false");
   resultCount.textContent = String(entries.length);
   emptyNode.hidden = entries.length > 0 || state.loading;
@@ -317,7 +324,10 @@ async function loadInquiries() {
     });
     const payload = await response.json().catch(() => ({}));
 
-    if (response.status === 401) {
+    if (response.status === 401 || response.status === 403) {
+      state.entries=[];
+      state.summary={};
+      updateSummary();
       listNode.replaceChildren();
       authNode.hidden = false;
       emptyNode.hidden = true;

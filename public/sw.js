@@ -1,4 +1,4 @@
-const CACHE_VERSION = "sn-workspace-shell-v3";
+const CACHE_VERSION = "sn-workspace-shell-v4";
 const OFFLINE_URL = "/offline.html";
 const APP_SHELL = [
   OFFLINE_URL,
@@ -36,17 +36,27 @@ self.addEventListener("fetch", (event) => {
 
   if (!["image", "style", "script", "font"].includes(request.destination)) return;
   if (["style", "script"].includes(request.destination)) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok && response.type === "basic") {
-            const copy = response.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => caches.match(request))
-    );
+    // A new build has new content hashes. Unversioned files stay network-first.
+    const hashed = /^\/assets\/[^/]+-[\w-]{8,}\.(?:js|css)$/.test(url.pathname);
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_VERSION).catch(() => null);
+      if (hashed && cache) {
+        const cached = await cache.match(request).catch(() => null);
+        if (cached) return cached;
+      }
+      try {
+        const response = await fetch(request);
+        if (cache && response.ok && response.type === "basic" && !response.redirected
+            && !/no-store|private/i.test(response.headers.get("cache-control") || "")) {
+          event.waitUntil(cache.put(request, response.clone()).catch(() => {}));
+        }
+        return response;
+      } catch (error) {
+        const fallback = await cache?.match(request);
+        if (fallback) return fallback;
+        throw error;
+      }
+    })());
     return;
   }
   event.respondWith(

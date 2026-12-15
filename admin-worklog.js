@@ -15,6 +15,8 @@ function assignedDuring(e,from,to,name){
 function firstWork(e,from=e.date,to=e.endDate||e.date){
   let d=from>e.date?from:e.date;
   const end=to<(e.endDate||e.date)?to:(e.endDate||e.date);
+  if(d>end)return "";
+  if(!e.excludedDates?.length)return d;
   const skip=new Set(e.excludedDates);
   while(d<=end){
     if(!skip.has(d))return d;
@@ -159,17 +161,25 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   const matches=e=>(!filter.value||clientName(e)===filter.value)&&(!projectFilter.value||projectFilter.value===e.projectId);
   projectFilter.onchange=()=>{filter.value="";render();document.querySelector("#project-chart").open=!!projectFilter.value};
   let orders=[],absences=[];
+  const chart=document.querySelector("#project-chart");
+  chart.addEventListener("toggle",()=>drawChart());
   function drawChart(){
-    const chart=document.querySelector("#project-chart");
-    const items=state.entries.filter(e=>matches(e)&&(projectFilter.value||inMonth(e,dateKey(state.visibleMonth).slice(0,7))));
-    const first=items.map(e=>e.date).sort()[0],last=items.map(e=>e.endDate||e.date).sort().at(-1);
+    const month=dateKey(state.visibleMonth).slice(0,7);
+    const items=state.entries.filter(e=>matches(e)&&(projectFilter.value||inMonth(e,month)));
+    const byId=new Map(items.map(e=>[e.id,e]));
+    let first,last;
+    if(chart.open)for(const item of items){
+      const end=item.endDate||item.date;
+      if(!first||item.date<first)first=item.date;
+      if(!last||end>last)last=end;
+    }
     const done=items.filter(e=>e.progress==="완료").length;
     chart.querySelector("summary").textContent=(projectFilter.value?"전체 공정표":"월간 공정표")+" · "+done+"/"+items.length+"건 완료"+(items.length?" · "+Math.round(done*100/items.length)+"%":"");
     const box=chart.querySelector("div");box.replaceChildren();
-    for(const item of items){
+    if(chart.open)for(const item of items){
       const b=document.createElement("button");
       b.type="button";b.textContent=[item.phase,item.title,item.progress].filter(Boolean).join(" · ");
-      const pre=items.find(e=>e.id===item.beforeId);
+      const pre=byId.get(item.beforeId);
       const info=document.createElement("small");
       info.textContent=[item.date+" ~ "+(item.endDate||item.date),spans(item,state.selectedDate)?roster(item,state.selectedDate):item.workers,pre&&"선행 "+pre.title,pre&&(pre.endDate||pre.date)>item.date&&"일정 검토 필요"].filter(Boolean).join(" · ");
       const bar=document.createElement("i"),span=Date.parse(last)-Date.parse(first)+86400000;
@@ -188,14 +198,17 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     }
     const notices=document.querySelector("#field-alerts");notices.replaceChildren();
     function notify(message){const el=document.createElement("p");el.textContent=message;notices.append(el)}
+    const latestByOrder=new Map();
+    for(const row of orders)if(row.parent&&!latestByOrder.has(row.parent))latestByOrder.set(row.parent,row);
+    const reviewed=new Set(absences.map(x=>x.parent));
     for(const r of orders.filter(x=>x.kind==="order")){
-      const latest=orders.find(x=>x.parent===r.id);
-      const linked=items.find(x=>x.id===r.entry);
-      if(!latest||latest.kind!=="reply"||(!linked&&(projectFilter.value||filter.value||!inMonth({date:latest.day},dateKey(state.visibleMonth).slice(0,7)))))continue;
+      const latest=latestByOrder.get(r.id);
+      const linked=byId.get(r.entry);
+      if(!latest||latest.kind!=="reply"||(!linked&&(projectFilter.value||filter.value||!inMonth({date:latest.day},month))))continue;
       notify([r.vendor,linked?.title,"입고 예정 "+latest.day,latest.day!==r.day?"요청일 "+r.day+"에서 변경 · 후속 일정 검토":""].filter(Boolean).join(" · "));
     }
     for(const r of absences.filter(x=>x.kind==="leave"&&x.day<=state.selectedDate&&x.end>=state.selectedDate)){
-      const review=absences.some(x=>x.parent===r.id);
+      const review=reviewed.has(r.id);
       notify(r.name+" · "+state.selectedDate+" 휴무 "+(review?"확인":"신청")+" · "+r.reason);
     }
   }
@@ -214,8 +227,13 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const rows=state.entries.filter(e=>matches(e)&&inMonth(e,month));
     document.querySelector("#sn-count").textContent=month.replace("-","년 ")+"월 현장 일정 "+rows.length+"건 · 거래처별 보기";
     groupBox.replaceChildren();
-    for(const name of new Set(rows.map(clientName))){
-      const items=rows.filter(e=>clientName(e)===name);
+    const grouped=new Map();
+    for(const row of rows){
+      const name=clientName(row);
+      if(!grouped.has(name))grouped.set(name,[]);
+      grouped.get(name).push(row);
+    }
+    for(const [name,items] of grouped){
       const block=document.createElement("details");
       block.open=!!filter.value;
       const head=document.createElement("summary");
@@ -264,7 +282,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const start = new Date(year, month, 1 - first.getDay());
     const today = todayKey();
     renderClients();drawChart();
-    const shown=state.entries.filter(matches);
+    const gridStart=dateKey(start),gridEnd=addDays(gridStart,41);
+    const shown=state.entries.filter(e=>e.date<=gridEnd&&(e.endDate||e.date)>=gridStart&&matches(e));
 
     monthLabel.textContent = `${year}년 ${month + 1}월`;
     calendar.innerHTML = Array.from({ length: 42 }, (_, index) => {
@@ -303,7 +322,20 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     </article>`;
   }
 
-  let countRequest=0;
+  let countRequest=0,monthCache=null;
+  function monthCounts(month){
+    if(monthCache?.month===month&&Date.now()<monthCache.until)return monthCache.promise;
+    const batch={month,until:Infinity};
+    batch.promise=fetchJson(receiptApi+"&countMonth="+encodeURIComponent(month)).then(data=>{
+      batch.until=Date.now()+30000;
+      return data.days||{};
+    }).catch(error=>{
+      if(monthCache===batch)monthCache=null;
+      throw error;
+    });
+    monthCache=batch;
+    return batch.promise;
+  }
   const billTotals=new Map();
   function paintBillTotals(){
     for(const button of list.querySelectorAll("[data-bill]")){
@@ -314,17 +346,23 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   function syncBillTotal(){
     if(current.entryId==="factory")return;
     if(current.entryId && current.day===state.selectedDate){
+      if(monthCache?.month===current.day.slice(0,7)){
+        const {day,entryId,rows}=current;
+        monthCache.promise.then(days=>{(days[day]??={})[entryId]=rows.length}).catch(()=>{});
+      }
       billTotals.set(current.entryId,current.rows.length);
       paintBillTotals();
     }
   }
   async function refreshBillTotals(){
     const version=++countRequest,day=state.selectedDate;
-    if(state.preview||!list.querySelector("[data-bill]"))return;
+    if(!state.loaded||state.preview||!list.querySelector("[data-bill]"))return;
     try{
-      const {counts}=await fetchJson(receiptApi+"&counts=1&day="+encodeURIComponent(day));
+      const days=await monthCounts(day.slice(0,7));
+      const counts=days[day]||{};
       if(version!==countRequest||day!==state.selectedDate)return;
-      for(const [key,n] of Object.entries(counts))billTotals.set(key,Math.max(n,billTotals.get(key)||0));
+      billTotals.clear();
+      for(const [key,n] of Object.entries(counts))billTotals.set(key,n);
       paintBillTotals();
     }catch(error){console.warn("영수증 수량 조회 실패",error.message)}
   }
@@ -337,7 +375,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       ? entries.map(entryMarkup).join("")
       : `<div class="worklog-empty"><i data-lucide="calendar-check-2"></i><strong>등록된 일정이 없습니다.</strong><span>일정 없이도 위 버튼에서 영수증을 등록할 수 있습니다.</span></div>`;
     list.insertAdjacentHTML("afterbegin",'<button type="button" class="sn-bill-btn" data-bill="outing">외근·기타 카드 영수증</button>');
-    refreshIcons();
+    refreshIcons(list);
     refreshBillTotals();
   }
 
@@ -355,7 +393,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if (state.loading) return;
     const requestId = ++state.loadRequest;
     state.loading = true;
-    setLoading();
+    monthCache=null;
+    ++countRequest;
+    if(!state.loaded)setLoading();
 
     try {
       if (state.preview) {
@@ -381,7 +421,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       if (notify) showToast("업무일지를 새로 확인했습니다.");
     } catch (error) {
       if (requestId !== state.loadRequest) return;
-      if (error.status === 401) onUnauthorized?.();
+      if (error.status === 401) { onUnauthorized?.();return; }
+      if (state.loaded) { showToast("새로고침 실패 · 이전 일정을 표시합니다.");return; }
       list.innerHTML = `<div class="worklog-error"><strong>업무일지를 불러오지 못했습니다.</strong><span>${escapeHtml(error.message || "잠시 후 다시 확인해 주세요.")}</span><button class="secondary-button compact-button" type="button" data-worklog-retry>다시 시도</button></div>`;
     } finally {
       if (requestId === state.loadRequest) state.loading = false;
@@ -399,8 +440,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
 
   function renderPhotoGrid() {
-    const existing = state.formPhotos.map((photo, index) => `<figure class="worklog-photo-item"><img src="${escapeHtml(photoUrl(photo))}" alt="등록 사진 ${index + 1}" /><button type="button" data-remove-existing-photo="${index}" aria-label="사진 제거"><span aria-hidden="true">×</span></button></figure>`);
-    const pending = state.pendingPhotos.map((photo, index) => `<figure class="worklog-photo-item"><img src="${escapeHtml(photo.previewUrl)}" alt="새 사진 ${index + 1}" /><button type="button" data-remove-pending-photo="${index}" aria-label="사진 제거"><span aria-hidden="true">×</span></button></figure>`);
+    const existing = state.formPhotos.map((photo, index) => `<figure class="worklog-photo-item"><img loading="lazy" decoding="async" src="${escapeHtml(photoUrl(photo))}" alt="등록 사진 ${index + 1}" /><button type="button" data-remove-existing-photo="${index}" aria-label="사진 제거"><span aria-hidden="true">×</span></button></figure>`);
+    const pending = state.pendingPhotos.map((photo, index) => `<figure class="worklog-photo-item"><img loading="lazy" decoding="async" src="${escapeHtml(photo.previewUrl)}" alt="새 사진 ${index + 1}" /><button type="button" data-remove-pending-photo="${index}" aria-label="사진 제거"><span aria-hidden="true">×</span></button></figure>`);
     photoGrid.innerHTML = existing.length || pending.length
       ? [...existing, ...pending].join("")
       : `<div class="worklog-photo-placeholder"><i data-lucide="camera"></i><span>현장사진을 촬영하거나 선택하세요.</span></div>`;
@@ -478,7 +519,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     dialog.querySelector("[data-worklog-dialog-title]").textContent = entry ? "일정·업무일지 수정" : "새 일정·업무일지";
     deleteButton.hidden = !entry || state.preview;
     renderPhotoGrid();
-    refreshIcons();
+    refreshIcons(dialog);
   }
 
   function openForm(entry = null) {
@@ -596,8 +637,12 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const selected = parseDate(state.selectedDate);
     if (selected.getMonth() !== state.visibleMonth.getMonth() || selected.getFullYear() !== state.visibleMonth.getFullYear()) {
       state.visibleMonth = new Date(selected.getFullYear(), selected.getMonth(), 1);
+      renderCalendar();
+    } else {
+      calendar.querySelector(".is-selected")?.classList.remove("is-selected");
+      button.classList.add("is-selected");
+      drawChart();
     }
-    renderCalendar();
     renderAgenda();
   });
 
@@ -752,7 +797,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   });
   function gallery(items){
     return '<div class="sn-shots">'+items.map(({src,name,download,author},i)=>
-      '<div style="min-width:0"><button type="button" data-view-photo style="display:block;padding:0;width:100%;overflow:hidden;border:1px solid #c3d9d8;background:#edf5f5;color:#096559;border-radius:12px"><img loading="'+(i<2?'eager':'lazy')+'" style="display:block;width:100%;height:168px;object-fit:contain" src="'+esc(src)+'" alt="'+esc(name||"현장사진")+'"><span style="display:block;padding:9px">'+(author?esc(author)+' · ':'')+'눌러서 확대</span></button><a style="display:block;text-align:center;padding:10px;color:#246079" href="'+esc(download)+'" download>휴대폰에 원본 저장</a></div>'
+      '<div style="min-width:0"><button type="button" data-view-photo style="display:block;padding:0;width:100%;overflow:hidden;border:1px solid #c3d9d8;background:#edf5f5;color:#096559;border-radius:12px"><img decoding="async" loading="'+(i<2?'eager':'lazy')+'" style="display:block;width:100%;height:168px;object-fit:contain" src="'+esc(src)+'" alt="'+esc(name||"현장사진")+'"><span style="display:block;padding:9px">'+(author?esc(author)+' · ':'')+'눌러서 확대</span></button><a style="display:block;text-align:center;padding:10px;color:#246079" href="'+esc(download)+'" download>휴대폰에 원본 저장</a></div>'
     ).join("")+'</div>';
   }
   const recentImages=new Map();
@@ -785,9 +830,17 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(!pane.open)pane.showModal();
     const body=pane.querySelector(".toolbody");
     let data;
-    try{data=snapshot||await fetchJson(url)}catch(e){if(token===screen)body.textContent=e.message;return}
+    try{data=snapshot&&Date.now()-snapshot.loadedAt<30000?snapshot:await fetchJson(url);data.loadedAt??=Date.now()}catch(e){if(token===screen)body.textContent=e.message;return}
     if(token!==screen)return;
     const records=data.records;
+    const children=new Map(),byId=new Map();
+    const tasksById=new Map(order?state.entries.map(e=>[e.id,e]):[]);
+    for(const row of records){
+      byId.set(row.id,row);
+      if(!row.parent)continue;
+      if(!children.has(row.parent))children.set(row.parent,[]);
+      children.get(row.parent).push(row);
+    }
     if(order||inbound)orders=records;if(leave)absences=records;if(order||leave||inbound)drawChart();
     const relevant=daily?records.filter(r=>r.day===day):records;
     const people=[...new Map(relevant.filter(r=>r.kind==="work").map(r=>[r.actor,r.name])).values()];
@@ -806,7 +859,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const action=(kind,fields,label,media=false)=>'<form data-kind="'+kind+'">'+fields+(media?mediaPicker:'')+'<output role="status"></output><button class="primary-button">'+label+'</button></form>';
     const attach=r=>'<div class="field-pics">'+r.photos.map(f=>{
       const src=url+"&record="+r.id+"&file="+f.id;
-      return '<div><a target="_blank" rel="noopener" href="'+esc(src)+'">'+(f.type==="application/pdf"?"PDF 도면":'<img loading="lazy" alt="'+esc(f.name)+'" src="'+esc(src)+'&amp;preview=1">')+'</a><a href="'+esc(src)+'&amp;download=1" download>휴대폰에 원본 저장</a></div>';
+      return '<div><a target="_blank" rel="noopener" href="'+esc(src)+'">'+(f.type==="application/pdf"?"PDF 도면":'<img loading="lazy" decoding="async" alt="'+esc(f.name)+'" src="'+esc(recentImages.get(f.id)||src+"&preview=1")+'">')+'</a><a href="'+esc(src)+'&amp;download=1" download>휴대폰에 원본 저장</a></div>';
     }).join("")+'</div>';
     const parent=id=>'<input type="hidden" name="parent" value="'+esc(id)+'">';
     const today=todayKey();
@@ -827,8 +880,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(inbound){
       const requests=records.filter(r=>r.kind==="order");
       const options=requests.map(r=>{
-        const reply=records.find(x=>x.parent===r.id&&x.kind==="reply");
-        const count=records.filter(x=>x.parent===r.id&&x.kind==="received").length;
+        const responses=children.get(r.id)||[];
+        const reply=responses.find(x=>x.kind==="reply");
+        const count=responses.filter(x=>x.kind==="received").length;
         return '<option value="'+esc(r.id)+'">'+esc([reply?.day||r.day,r.vendor,r.text.slice(0,45),count?"입고 "+count+"회":""].filter(Boolean).join(" · "))+'</option>';
       }).join("");
       html=action("inbound",dateInput("입고일")+(requests.length?'<label>발주 연결 (선택)<select name="parent"><option value="">발주 없이 바로 입고</option>'+options+'</select></label>':"")+input("거래처 (선택)","vendor"),"입고 저장",true);
@@ -838,13 +892,14 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(leave)html=action("leave",'<label>종류<select name="reason">'+["연차","오전 반차","오후 반차","회사 휴가","병가","휴무","지각","조퇴"].map(v=>'<option>'+v+'</option>').join("")+'</select></label>'+dateInput("시작일")+input("종료일","end","date",day,"required")+note("인수인계"),"신청 · 통보");
     html+='<h3>등록 내역</h3>';
     const names={inbound:"입고",chat:"대화",crew:"명단 확인",work:"작업",reply:"입고 예정",received:"입고 확인",review:"확인",dispatch:"출고",order:"발주",leave:"휴가"};
-    const stamp=r=>'<small>'+esc(r.name)+' · '+esc(new Date(r.time).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}))+'</small>';
+    const clock=new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",dateStyle:"medium",timeStyle:"medium"});
+    const stamp=r=>'<small>'+esc(r.name)+' · '+esc(Number.isFinite(Date.parse(r.time))?clock.format(new Date(r.time)):"")+'</small>';
     const visible=relevant.filter(r=>inbound?["received","inbound"].includes(r.kind):!r.parent&&r.kind!=="inbound");
     if(!visible.length)html+='<p>등록 내역이 없습니다.</p>';
     for(const r of visible){
-      const replies=records.filter(x=>x.parent===r.id);
-      const related=state.entries.find(t=>t.id===r.entry);
-      const source=inbound&&records.find(x=>x.id===r.parent);
+      const replies=children.get(r.id)||[];
+      const related=tasksById.get(r.entry);
+      const source=inbound&&byId.get(r.parent);
       html+='<article><b>'+esc([r.day,r.end&&"~ "+r.end,names[r.kind],r.reason,r.vendor,r.drawing,r.people].filter(Boolean).join(" "))+'</b>'+stamp(r)+(source?'<p>발주 · '+esc(source.text)+'</p>':'')+(order&&related?'<p>'+esc(related.title)+'</p>':'')+'<p>'+esc(r.text)+'</p>'+(daily?(r.photos?.length?'<button type="button" data-record-view="'+esc(r.id)+'">현장사진 '+r.photos.length+'장 보기</button>':''):attach(r));
       if(leave){
         const collisions=state.entries.filter(t=>assignedDuring(t,r.day,r.end,r.name));
@@ -913,8 +968,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       };
     }
     const choose=body.querySelector("[name=selectDay]");
-    if(choose)choose.onchange=()=>{if(choose.value&&!spans(task,choose.value)){choose.value=day;return showToast("작업에서 제외된 날짜입니다.");}if(!working&&choose.value&&choose.checkValidity())toolsOpen(area,entry,choose.value)};
-    body.querySelectorAll("[data-history]").forEach(b=>b.onclick=()=>{if(!working)toolsOpen(area,entry,b.dataset.history)});
+    if(choose)choose.onchange=()=>{if(choose.value&&!spans(task,choose.value)){choose.value=day;return showToast("작업에서 제외된 날짜입니다.");}if(!working&&choose.value&&choose.checkValidity())toolsOpen(area,entry,choose.value,"",data)};
+    body.querySelectorAll("[data-history]").forEach(b=>b.onclick=()=>{if(!working)toolsOpen(area,entry,b.dataset.history,"",data)});
     body.querySelectorAll("form").forEach(f=>{
       const files=[],out=f.querySelector("output");
       f.querySelectorAll("button[data-pick]").forEach(button=>{
@@ -928,7 +983,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
           if(file.type.startsWith("image/")){
             const img=document.createElement("img"),src=URL.createObjectURL(file);
             img.onload=img.onerror=()=>URL.revokeObjectURL(src);
-            img.alt="선택 사진";img.src=src;b.prepend(img);
+            img.alt="선택 사진";img.decoding="async";img.src=src;b.prepend(img);
           }
           b.onclick=()=>{files.splice(i,1);refresh()};list.append(b);
         });
@@ -948,8 +1003,15 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         try{
           record.photos=await originals(url,files,msg=>out.textContent=msg);
           const savedRecord=await postRecord(url,record);
-          if(token===screen&&daily)savedRecord.item?.photos?.forEach((photo,i)=>rememberImage(photo.id,files[i]));
-          if(token===screen){if(daily){task.dailyPhotos=(task.dailyPhotos||0)+record.photos.length;render()}showToast("저장했습니다.");await toolsOpen(area,entry,day,"",daily&&savedRecord.item?{...data,records:[savedRecord.item,...records]}:null)}
+          if(token===screen){
+            savedRecord.item?.photos?.forEach((photo,i)=>rememberImage(photo.id,files[i]));
+            if(daily&&record.photos.length){
+              task.dailyPhotos=(task.dailyPhotos||0)+record.photos.length;
+              renderAgenda();updateStats();
+            }
+            showToast("저장했습니다.");
+            await toolsOpen(area,entry,day,"",savedRecord.item?{...data,records:[savedRecord.item,...records]}:null);
+          }
         }catch(e){out.textContent=e.message+" · 입력 내용 확인 후 다시 저장하세요."}
         finally{working=false;pane.querySelectorAll("button,input,select,textarea").forEach(el=>el.disabled=false)}
       };
@@ -1054,6 +1116,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   function drawBills(){
     const {rows}=current;
     const box=billEl("list");
+    const thumbnails=new Map([...box.querySelectorAll("img")].map(img=>[img.parentElement.href,img]));
     box.replaceChildren();
     const sum=rows.reduce((n,x)=>n+x.amount,0);
     const total=document.createElement("p");
@@ -1081,7 +1144,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const link=document.createElement("a");
       link.href=receiptApi+"&key="+encodeURIComponent(r.key);
       link.onclick=e=>{e.preventDefault();showPhoto(image.src,"영수증",r,r.key)};
-      const image=document.createElement("img");image.loading="lazy";image.src=recentImages.get(r.key)||link.href;image.alt="영수증 확대";
+      const image=thumbnails.get(link.href)||document.createElement("img");
+      image.loading="lazy";image.decoding="async";image.alt="영수증 확대";
+      if(!image.src)image.src=recentImages.get(r.key)||link.href;
       const title=billName(r.entry);
       link.append(image,document.createTextNode(r.date+" · "+r.author+"\n"+title+"\n"+(r.amount?r.amount.toLocaleString("ko-KR")+"원":"금액 미입력")));
       const save=document.createElement("a");save.href=link.href+"&download=1";save.download="";save.textContent="휴대폰에 원본 저장";
@@ -1128,7 +1193,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   billEl("month").onclick=()=>openBills(null);
   billEl("close").onclick=()=>bills.close();
   bills.oncancel=e=>{if(busy)e.preventDefault();};
-  bills.onclose=()=>{epoch++;clearBill();current=null;billEl("list").replaceChildren();billEl("info").textContent="";};
+  bills.onclose=()=>{if(bills.open)return;epoch++;clearBill();current=null;billEl("list").replaceChildren();billEl("info").textContent="";};
   billEl("new").insertAdjacentHTML("afterbegin",phoneOption);
   billEl("new").querySelectorAll('input[type=file]').forEach(input=>{
     input.onchange=async()=>{
@@ -1170,6 +1235,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         row=await fetchJson(current.url+"&upload="+file.id+"&count="+file.parts.length,{method:"POST",headers:{"X-Amount":amount},body:"{}"});
       }
       if(token!==epoch)return;
+      monthCache=null;
+      ++countRequest;
       rememberImage(row.key,draft.blob);
       if(!current.rows.some(r=>r.key===row.key))current.rows.unshift(row);syncBillTotal();clearBill();drawBills();cumulative();
       billEl("status").textContent="영수증을 저장했습니다.";
@@ -1329,11 +1396,15 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       state.visibleMonth=parseDate(state.selectedDate);state.visibleMonth.setDate(1);
       result.entry.dailyPhotos=state.entries.find(e=>e.id===payload.id)?.dailyPhotos||0;
       state.entries=[result.entry,...state.entries.filter(e=>e.id!==result.entry.id)].sort((a,b)=>a.date.localeCompare(b.date));
-      if(photos.length)await postRecord(url,{kind:"work",day:state.selectedDate,photos,text:""});
+      if(photos.length){
+        const savedRecord=await postRecord(url,{kind:"work",day:state.selectedDate,photos,text:""});
+        savedRecord.item?.photos?.forEach((photo,i)=>rememberImage(photo.id,files[i]));
+      }
       result.entry.dailyPhotos+=photos.length;
       clearPendingPhotos();
       dialog.close();
-      if(!state.loaded)await reload();else render();
+      if (result.entry && state.loaded) render();
+      else await reload();
       showToast(photos.length?"저장 완료 · 작업일지에서 원본 사진을 확인하세요.":"저장 완료 · 종료일 "+payload.endDate);
     }catch(error){
       if(error.status===401)onUnauthorized?.();
@@ -1371,7 +1442,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   return {
     async activate() {
       if (!state.loaded) await reload();
-      else render();
+      else refreshBillTotals();
     },
     reload,
     enablePreview() {
@@ -1384,8 +1455,11 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       for(const href of recentImages.values())URL.revokeObjectURL(href);
       recentImages.clear();
       state.entries = [];
-      orders=[];absences=[];projectFilter.value="";filter.value="";render();
+      state.formPhotos=[];
+      photoGrid.replaceChildren();
       state.loaded = false;
+      monthCache=null;
+      orders=[];absences=[];projectFilter.value="";filter.value="";render();
       clearPendingPhotos();
       if (dialog.open) dialog.close();
     }

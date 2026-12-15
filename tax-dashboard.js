@@ -124,8 +124,8 @@ const previewData = {
   }
 };
 
-function refreshIcons() {
-  createIcons({ icons: iconSet, attrs: { "aria-hidden": "true", "stroke-width": 2 } });
+function refreshIcons(root=document) {
+  createIcons({ root, icons: iconSet, attrs: { "aria-hidden": "true", "stroke-width": 2 } });
 }
 
 function localDateKey(date = new Date()) {
@@ -133,15 +133,17 @@ function localDateKey(date = new Date()) {
   return new Date(date.getTime() - offset).toISOString().slice(0, 10);
 }
 
-function formatDate(value, options = {}) {
+const dateFormat=new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric" });
+const amountFormat=new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
+function formatDate(value) {
   const date = new Date(`${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value || "-";
-  return new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", ...options }).format(date);
+  return dateFormat.format(date);
 }
 
 function formatCurrency(value) {
   const amount = Number(value) || 0;
-  return `${new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 }).format(amount)}원`;
+  return `${amountFormat.format(amount)}원`;
 }
 
 function formatMonth(value) {
@@ -297,7 +299,7 @@ function renderLedger() {
   const list = document.querySelector("[data-ledger-list]");
   if (!entries.length) {
     list.innerHTML = emptyMarkup("이 달의 입출금 기록이 없습니다.", "새 기록을 눌러 첫 거래를 입력해 주세요.", "arrow-left-right");
-    refreshIcons();
+    refreshIcons(list);
     return;
   }
   list.innerHTML = entries.map((entry) => {
@@ -313,7 +315,7 @@ function renderLedger() {
       <button class="row-action" type="button" data-edit-transaction="${escapeHtml(entry.id)}" aria-label="입출금 기록 수정" title="수정"><i data-lucide="pencil"></i></button>
     </article>`;
   }).join("");
-  refreshIcons();
+  refreshIcons(list);
 }
 
 function dueLabel(entry) {
@@ -333,7 +335,7 @@ function renderTasks() {
   const list = document.querySelector("[data-tax-task-list]");
   if (!selected.length) {
     list.innerHTML = emptyMarkup("등록된 세무 일정이 없습니다.", "일정 추가로 마감할 업무를 기록해 주세요.", "calendar-check-2");
-    refreshIcons();
+    refreshIcons(list);
     return;
   }
   list.innerHTML = selected.map((entry) => {
@@ -344,7 +346,7 @@ function renderTasks() {
       <button class="row-action" type="button" data-edit-task="${escapeHtml(entry.id)}" aria-label="세무 일정 수정" title="수정"><i data-lucide="pencil"></i></button>
     </article>`;
   }).join("");
-  refreshIcons();
+  refreshIcons(list);
 }
 
 function renderEvidence() {
@@ -352,7 +354,7 @@ function renderEvidence() {
   const list = document.querySelector("[data-evidence-list]");
   if (!entries.length) {
     list.innerHTML = emptyMarkup("확인할 증빙이 없습니다.", "모든 거래의 증빙 상태가 정리되었습니다.", "shield-check");
-    refreshIcons();
+    refreshIcons(list);
     return;
   }
   list.innerHTML = entries.map((entry) => `<article class="evidence-entry">
@@ -360,7 +362,7 @@ function renderEvidence() {
     <div><strong>${escapeHtml(entry.clientName || entry.category)}</strong><small>${escapeHtml(entry.date)} · ${escapeHtml(formatCurrency(entry.amount))} · ${escapeHtml(entry.category)}</small></div>
     <button type="button" data-fix-evidence="${escapeHtml(entry.id)}">상태 수정</button>
   </article>`).join("");
-  refreshIcons();
+  refreshIcons(list);
 }
 
 function render() {

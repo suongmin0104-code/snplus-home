@@ -11,10 +11,7 @@ function element(tagName, className, text) {
   return node;
 }
 
-function formatDateTime(value) {
-  const date = value ? new Date(value) : null;
-  if (!date || Number.isNaN(date.getTime())) return "접속 기록 없음";
-  return new Intl.DateTimeFormat("ko-KR", {
+const timestampFormat = new Intl.DateTimeFormat("ko-KR", {
     timeZone: "Asia/Seoul",
     year: "numeric",
     month: "2-digit",
@@ -22,7 +19,11 @@ function formatDateTime(value) {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false
-  }).format(date);
+  });
+function formatDateTime(value) {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return "접속 기록 없음";
+  return timestampFormat.format(date);
 }
 
 function initials(name) {
@@ -124,7 +125,7 @@ export function setupUserManagement({ fetchJson, showToast, refreshIcons, onUnau
       list.append(element("div", "employee-loading", "등록된 계정이 없습니다."));
     }
     updateStats();
-    refreshIcons();
+    refreshIcons(list);
   }
 
   function setDialogMode(user = null) {
@@ -160,19 +161,27 @@ export function setupUserManagement({ fetchJson, showToast, refreshIcons, onUnau
     codeDialog.showModal();
   }
 
-  async function load({ notify = false } = {}) {
+  let loadVersion=0,loading=false;
+  async function load({ notify = false, reuse = false } = {}) {
+    if(reuse&&loading)return;
+    const version=++loadVersion;
+    loading=true;
     try {
       const payload = await fetchJson("/api/admin/users");
+      if(version!==loadVersion)return;
       state.users = payload.users || [];
       state.permissions = payload.permissions || [];
       state.loaded = true;
       render();
       if (notify) showToast("직원 계정 정보를 새로 확인했습니다.");
     } catch (error) {
+      if(version!==loadVersion)return;
       if ([401, 403].includes(error.status)) onUnauthorized(error);
       else {
         list.replaceChildren(element("div", "employee-loading is-error", error.message || "직원 계정을 불러오지 못했습니다."));
       }
+    } finally {
+      if(version===loadVersion)loading=false;
     }
   }
 
@@ -276,9 +285,15 @@ export function setupUserManagement({ fetchJson, showToast, refreshIcons, onUnau
 
   return {
     activate() {
-      if (!state.loaded) load();
+      if (!state.loaded) load({reuse:true});
     },
     reset() {
+      ++loadVersion;loading=false;
+      if(dialog.open)dialog.close();
+      if(codeDialog.open)codeDialog.close();
+      form.reset();list.replaceChildren();
+      state.activationText="";
+      codeDialog.querySelector("[data-activation-code]").textContent="";
       state.users = [];
       state.loaded = false;
     },

@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "admin:configure": "node scripts/configure-admin-vercel.mjs",
     "admin:hash": "node scripts/hash-admin-password.mjs",
-    "test": "npm run test:admin-auth && npm run test:blob-quota && npm run test:operations && npm run test:tax && npm run test:contact && npm run test:contact-inbox",
+    "test": "npm run test:admin-auth && npm run test:blob-quota && node scripts/test-portal-performance.mjs && npm run test:operations && npm run test:tax && npm run test:contact && npm run test:contact-inbox",
     "test:admin-auth": "node scripts/test-admin-auth.mjs",
     "test:blob-quota": "node scripts/test-overview-quota-hotfix.mjs",
     "test:operations": "node scripts/test-operations.mjs",

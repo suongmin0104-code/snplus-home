@@ -1,4 +1,4 @@
-import { fieldRecords, dailyIndex, hasLogs } from "../../lib/field-records.js";
+import { fieldRecords, dailyIndex, dailyCounts, hasLogs } from "../../lib/field-records.js";
 import { deleteWorklog, listWorklogs, saveWorklog, summarizeWorklogs } from "../../lib/worklog-store.js";
 import { readJsonBody, requireAdmin, sendJson } from "../../lib/admin-auth.js";
 
@@ -17,8 +17,11 @@ export default async function handler(req, res) {
   try {
     if(req.query?.field)return await fieldRecords(req,res,auth);
     if (req.method === "GET") {
-      const entries = await listWorklogs();
-      try{await dailyIndex(entries)}catch{console.warn("DAILY_COUNT_FAILED")}
+      const [entries, counts] = await Promise.all([
+        listWorklogs(),
+        dailyCounts().catch(() => { console.warn("DAILY_COUNT_FAILED"); return new Map(); })
+      ]);
+      await dailyIndex(entries,counts);
       const summary=summarizeWorklogs(entries);
       summary.photos+=entries.reduce((n,e)=>n+(e.dailyPhotos||0),0);
       return sendJson(res,200,{ok:true,entries,summary});

@@ -126,3 +126,11 @@ dialog button[hidden]{display:none!important}
 #sn-costs small{display:block;font-size:12px;color:#597173;margin-top:6px}
 #sn-costs .cost-sub{font-weight:bold;background:#f0f6f6}
 #sn-costs p{font-size:13px;line-height:1.6;color:#526768;margin:10px 0 0}
+
+
+@media screen {
+  #field-tools .toolbody article {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 160px;
+  }
+}

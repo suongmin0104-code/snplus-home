@@ -241,16 +241,19 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
     const first = new Date(year, month, 1);
     const start = new Date(year, month, 1 - first.getDay());
     const cells = [];
+    const countByDate = new Map();
+    for(const entry of state.estimate.entries)countByDate.set(entry.date,(countByDate.get(entry.date)||0)+1);
+    const currentDay=todayKey();
     for (let index = 0; index < 42; index += 1) {
       const date = new Date(start);
       date.setDate(start.getDate() + index);
       const key = dateKey(date);
-      const entries = estimateCalendarEntries(key);
+      const count=countByDate.get(key)||0;
       const classes = ["operation-calendar-day"];
       if (date.getMonth() !== month) classes.push("is-outside");
-      if (key === todayKey()) classes.push("is-today");
+      if (key === currentDay) classes.push("is-today");
       if (key === state.estimate.selectedDate) classes.push("is-selected");
-      cells.push(`<button class="${classes.join(" ")}" type="button" data-estimate-date="${key}" role="gridcell" aria-label="${key}, 견적 ${entries.length}건"><span>${date.getDate()}</span>${entries.length ? `<small><b>${entries.length}</b>건</small>` : ""}</button>`);
+      cells.push(`<button class="${classes.join(" ")}" type="button" data-estimate-date="${key}" role="gridcell" aria-label="${key}, 견적 ${count}건"><span>${date.getDate()}</span>${count ? `<small><b>${count}</b>건</small>` : ""}</button>`);
     }
     calendar.innerHTML = cells.join("");
   }
@@ -277,7 +280,7 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
     list.innerHTML = entries.length
       ? entries.map(estimateEntryMarkup).join("")
       : `<div class="operation-empty compact"><i data-lucide="calendar-days"></i><strong>선택한 날짜의 견적이 없습니다.</strong><span>오른쪽 위 추가 버튼으로 등록하세요.</span></div>`;
-    refreshIcons();
+    refreshIcons(list);
   }
 
   function renderEstimates(summary = null) {
@@ -379,9 +382,10 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
   });
 
   function updateProductionStats(summary = null) {
+    const today=todayKey();
     const values = summary || {
       total: state.production.entries.length,
-      today: state.production.entries.filter((entry) => entry.date === todayKey()).length,
+      today: state.production.entries.filter((entry) => entry.date === today).length,
       waiting: state.production.entries.filter((entry) => !entry.shipped).length,
       shipped: state.production.entries.filter((entry) => entry.shipped).length
     };
@@ -407,7 +411,7 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
       ? entries.map(productionEntryMarkup).join("")
       : `<div class="operation-empty"><i data-lucide="factory"></i><strong>표시할 생산일보가 없습니다.</strong><span>생산 작업을 등록하거나 필터를 변경해 주세요.</span></div>`;
     updateProductionStats(summary);
-    refreshIcons();
+    refreshIcons(list);
   }
 
   function loadProduction() {
@@ -486,7 +490,8 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
       ? state.inventory.movements.slice(0, 50).map(movementMarkup).join("")
       : `<div class="operation-empty compact"><strong>입출고 기록이 없습니다.</strong></div>`;
     updateInventoryStats(summary);
-    refreshIcons();
+    refreshIcons(list);
+    refreshIcons(movements);
   }
 
   function loadInventory() {
@@ -517,7 +522,7 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
     inventoryPhotoPreview.innerHTML = photo
       ? `<figure><img src="${escapeHtml(inventoryPhotoUrl(photo))}" alt="제품사진 미리보기" /><button type="button" data-inventory-photo-remove aria-label="제품사진 제거"><i data-lucide="x"></i></button></figure>`
       : `<span><i data-lucide="package"></i> 제품사진을 등록해 주세요.</span>`;
-    refreshIcons();
+    refreshIcons(inventoryPhotoPreview);
   }
 
   function openInventory(item = null) {
@@ -616,8 +621,9 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
   document.querySelector("[data-estimate-calendar]")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-estimate-date]");
     if (!button) return;
+    button.parentElement.querySelector(".is-selected")?.classList.remove("is-selected");
+    button.classList.add("is-selected");
     state.estimate.selectedDate = button.dataset.estimateDate;
-    renderEstimateCalendar();
     renderEstimateList();
   });
 
@@ -899,17 +905,14 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
     async activate(moduleName) {
       if (moduleName === "estimate") {
         if (!state.estimate.loaded) return loadEstimates();
-        renderEstimates();
         return true;
       }
       if (moduleName === "production") {
         if (!state.production.loaded) return loadProduction();
-        renderProduction();
         return true;
       }
       if (moduleName === "inventory") {
         if (!state.inventory.loaded) return loadInventory();
-        renderInventory(state.inventory.summary);
         return true;
       }
       return false;
@@ -950,6 +953,7 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
       state.inventory.movements = [];
       state.inventory.summary = null;
       state.inventory.loaded = false;
+      document.querySelectorAll("[data-estimate-calendar],[data-estimate-list],[data-production-list],[data-inventory-list],[data-inventory-movements]").forEach(node=>node.replaceChildren());
       [estimateDialog, estimatePreviewDialog, productionDialog, inventoryDialog, movementDialog].forEach((dialog) => { if (dialog?.open) dialog.close(); });
       revokePendingPhoto();
     }

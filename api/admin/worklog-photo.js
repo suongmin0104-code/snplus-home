@@ -1,3 +1,4 @@
+import {listedRecord, mapLimited} from "../../lib/portal-records.js";
 import {heicPreview} from "../../lib/heic-preview.js";
 import { createHmac, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
@@ -5,7 +6,7 @@ import { Readable } from "node:stream";
 import { del, get, put, list } from "@vercel/blob";
 
 import { requireAdmin, sendJson } from "../../lib/admin-auth.js";
-import { readWorklog, isWorklogId, isWorklogPhotoPath, WORKLOG_PHOTO_PREFIX } from "../../lib/worklog-store.js";
+import { listWorklogs, readWorklog, isWorklogId, isWorklogPhotoPath, WORKLOG_PHOTO_PREFIX } from "../../lib/worklog-store.js";
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const CONTENT_TYPES = Object.freeze({
@@ -86,12 +87,14 @@ async function receipts(req,res,auth) {
     do{
       const page=await list({prefix:amountRoot+prefix,cursor,limit:1000});
       const hits=page.blobs.filter(b=>wanted.has(b.pathname));
-      for(let i=0;i<hits.length;i+=10)await Promise.all(hits.slice(i,i+10).map(async b=>{
-        const data=await get(b.pathname,{access:"private",useCache:false});
-        if(!data?.stream)throw Error("RECEIPT_AMOUNT_UNAVAILABLE");
-        const value=await new Response(data.stream).json();
+      await mapLimited(hits,async b=>{
+        const value=await listedRecord(b,async()=>{
+          const data=await get(b.pathname,{access:"private"});
+          if(!data?.stream)throw Error("RECEIPT_AMOUNT_UNAVAILABLE");
+          return new Response(data.stream).json();
+        });
         wanted.get(b.pathname).amount=value.amount;
-      }));
+      });
       cursor=page.hasMore?page.cursor:undefined;
     }while(cursor);
   }
@@ -115,7 +118,7 @@ async function receipts(req,res,auth) {
   if(req.method==="GET" && q.key){
     const key=String(q.key);
     if(!canRead(receiptPattern.exec(key)))return fail("영수증을 찾을 수 없습니다.",404);
-    const file=await get(receiptRoot+key,{access:"private",useCache:false});
+    const file=await get(receiptRoot+key,{access:"private"});
     if(!file?.stream)return fail("영수증을 찾을 수 없습니다.",404);
     const ext=key.split(".").pop();
     if(q.download==="1")res.setHeader("Content-Disposition","attachment; filename=receipt."+ext);
@@ -140,7 +143,9 @@ async function receipts(req,res,auth) {
         }
         cursor=page.hasMore?page.cursor:undefined;
       }while(cursor);
-      await fillAmounts(rows,"");
+      const ids=new Set(rows.map(r=>r.entry).filter(id=>id!=="factory"&&id!=="outing"));
+      const [titles]=await Promise.all([ids.size?listWorklogs(ids):[],fillAmounts(rows,"")]);
+      const workById=new Map(titles.map(t=>[t.id,t]));
       const groups=new Map();
       for(const r of rows){
         if(!groups.has(r.entry))groups.set(r.entry,{id:r.entry,months:{}});
@@ -150,12 +155,12 @@ async function receipts(req,res,auth) {
         if(!r.amount)bucket.missing++;
       }
       const sites=[...groups.values()];
-      for(let i=0;i<sites.length;i+=12)await Promise.all(sites.slice(i,i+12).map(async site=>{
-        if(site.id==="factory"||site.id==="outing")return;
-        const work=await readWorklog(site.id);
+      for(const site of sites){
+        if(site.id==="factory"||site.id==="outing")continue;
+        const work=workById.get(site.id);
         site.title=work?.title||"기존 현장 "+site.id.slice(-6);
         site.detail=[work?.directClient,work?.date].filter(Boolean).join(" · ");
-      }));
+      }
       return sendJson(res,200,{ok:true,sites});
     }
     if(q.summary==="1"){
@@ -173,6 +178,23 @@ async function receipts(req,res,auth) {
       await fillAmounts(blanks,"");
       for(const row of blanks){total+=row.amount;if(!row.amount)missing++}
       return sendJson(res,200,{ok:true,total,count,missing});
+    }
+    if(q.countMonth!==undefined){
+      const month=String(q.countMonth);
+      if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return fail("월을 확인하세요.");
+      const days=Object.create(null);
+      let cursor;
+      do{
+        const page=await list({prefix:receiptRoot+month+"-",cursor,limit:1000});
+        for(const file of page.blobs){
+          const m=receiptPattern.exec(file.pathname.slice(receiptRoot.length));
+          if(!canRead(m)||!m[1].startsWith(month+"-"))continue;
+          const counts=days[m[1]]??=Object.create(null);
+          counts[m[2]]=(counts[m[2]]||0)+1;
+        }
+        cursor=page.hasMore?page.cursor:undefined;
+      }while(cursor);
+      return sendJson(res,200,{ok:true,days});
     }
     if(q.counts==="1"){
       if(!/^\d{4}-\d\d-\d\d$/.test(day))return fail("날짜를 확인하세요.");
@@ -235,7 +257,7 @@ async function receipts(req,res,auth) {
     const chunks=[];
     for(let start=0;start<count;start+=4){
       const batch=await Promise.all(Array.from({length:Math.min(count-start,4)},async(_,n)=>{
-        const file=await get(partKey(start+n),{access:"private",useCache:false});
+        const file=await get(partKey(start+n),{access:"private"});
         return file?.stream?Buffer.from(await new Response(file.stream).arrayBuffer()):null;
       }));
       if(batch.some(b=>!b))return fail("사진을 다시 선택하세요.");
