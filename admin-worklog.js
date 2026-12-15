@@ -1,3 +1,17 @@
+function roster(e,d){
+  return e?.workersByDay?.[d]??e?.workers??"";
+}
+function assignedDuring(e,from,to,name){
+  let d=firstWork(e,from,to);
+  while(d){
+    if(roster(e,d).includes(name))return true;
+    if(!Object.hasOwn(e.workersByDay||{},d)&&!(e.workers||"").includes(name))
+      return Object.keys(e.workersByDay||{}).some(k=>k>d&&k<=to&&spans(e,k)&&roster(e,k).includes(name));
+    if(d>=to||d>=(e.endDate||e.date))break;
+    d=firstWork(e,addDays(d,1),to);
+  }
+  return false;
+}
 function firstWork(e,from=e.date,to=e.endDate||e.date){
   let d=from>e.date?from:e.date;
   const end=to<(e.endDate||e.date)?to:(e.endDate||e.date);
@@ -157,7 +171,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       b.type="button";b.textContent=[item.phase,item.title,item.progress].filter(Boolean).join(" · ");
       const pre=items.find(e=>e.id===item.beforeId);
       const info=document.createElement("small");
-      info.textContent=[item.date+" ~ "+(item.endDate||item.date),item.workers,pre&&"선행 "+pre.title,pre&&(pre.endDate||pre.date)>item.date&&"일정 검토 필요"].filter(Boolean).join(" · ");
+      info.textContent=[item.date+" ~ "+(item.endDate||item.date),spans(item,state.selectedDate)?roster(item,state.selectedDate):item.workers,pre&&"선행 "+pre.title,pre&&(pre.endDate||pre.date)>item.date&&"일정 검토 필요"].filter(Boolean).join(" · ");
       const bar=document.createElement("i"),span=Date.parse(last)-Date.parse(first)+86400000;
       bar.style.marginLeft=(Date.parse(item.date)-Date.parse(first))*100/span+"%";
       bar.style.width=(Date.parse(item.endDate||item.date)-Date.parse(item.date)+86400000)*100/span+"%";
@@ -169,7 +183,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         bar.style.maskImage="linear-gradient(to right,"+gaps.join(",")+")";
       }
       if(spans(item,state.selectedDate))b.className="chosen";
-      b.append(info,bar);b.onclick=()=>{state.selectedDate=firstWork(item);state.visibleMonth=parseDate(state.selectedDate);state.visibleMonth.setDate(1);render();openForm(item)};
+      b.append(info,bar);b.onclick=()=>{if(!spans(item,state.selectedDate))state.selectedDate=firstWork(item);state.visibleMonth=parseDate(state.selectedDate);state.visibleMonth.setDate(1);render();openForm(item)};
       box.append(b);
     }
     const notices=document.querySelector("#field-alerts");notices.replaceChildren();
@@ -276,7 +290,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     }).join("");
     const photoCount = entry.photos?.length ? `<span><i data-lucide="image"></i>${entry.photos.length}장</span>` : "";
     const site = entry.site && entry.site!==clientName(entry) ? `<span><i data-lucide="map-pin"></i>${escapeHtml(entry.site)}</span>` : "";
-    const workers = entry.workers ? `<span><i data-lucide="users"></i>${escapeHtml(entry.workers)}</span>` : "";
+    const dayRoster=roster(entry,state.selectedDate);
+    const workers = dayRoster ? `<span><i data-lucide="users"></i>${escapeHtml(dayRoster)}</span>` : "";
 
     return `<article class="worklog-entry-card">
       <div><h3>${escapeHtml(entry.title)}</h3><small>${escapeHtml([entry.projectName,entry.phase,entry.progress].filter(Boolean).join(" · "))}</small></div>
@@ -390,9 +405,34 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       : `<div class="worklog-photo-placeholder"><i data-lucide="camera"></i><span>현장사진을 촬영하거나 선택하세요.</span></div>`;
   }
 
+  let rosterEntry,rosterDay,rosterDirty,baseDirty,rosterDrafts;
+  const dailyField=form.elements.workers,baseField=form.elements.baseWorkers;
+  function refreshRoster(){
+    const date=form.elements.date.value;
+    const range={date,endDate:form.elements.endDate.value||date,excludedDates:omitted};
+    const d=date&&(spans(range,state.selectedDate)?state.selectedDate:firstWork(range));
+    if(!d)return;
+    if(d!==rosterDay){
+      if(rosterEntry){
+        if(rosterDirty)rosterDrafts.set(rosterDay,dailyField.value);
+        rosterDirty=rosterDrafts.has(d);
+        if(rosterDirty)dailyField.value=rosterDrafts.get(d);
+      }
+      rosterDay=d;
+    }
+    if(!rosterDirty)dailyField.value=rosterEntry?.workersByDay?.[d]??baseField.value;
+    form.querySelector("[data-roster-label]").textContent=d+" 참여자 · 이날만 적용";
+  }
+  dailyField.oninput=()=>{rosterDirty=true};
+  baseField.oninput=()=>{baseDirty=true;refreshRoster()};
+  form.querySelector("[data-use-base]").onclick=()=>{dailyField.value=baseField.value;rosterDirty=true};
   function fillForm(entry = null) {
     clearPendingPhotos();
     form.reset();
+    rosterDrafts=new Map();
+    rosterEntry=entry;rosterDay="";rosterDirty=baseDirty=false;
+    baseField.value=entry?.workers||"";
+    form.querySelector("[data-roster-settings]").open=false;
     const fields=form.elements;
     fields.projectId.replaceChildren(new Option("선택 안 함",""),new Option("＋ 새 프로젝트","new"),...projectOptions());
     fields.projectId.value=entry?.projectId||projectFilter.value||"";
@@ -509,7 +549,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       prime:String(data.get("prime")||"").trim(),
       category: String(data.get("category") || "field"),
       site: String(data.get("site") || "").trim(),
-      workers: String(data.get("workers") || "").trim(),
+      workers:baseField.value.trim(),
+      rosterEdit:{day:rosterDay,value:dailyField.value.trim(),daily:rosterDirty,base:baseDirty},
       description: String(data.get("description") || "").trim(),
       photos: [...state.formPhotos]
     };
@@ -533,7 +574,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     }
     lines.push(`SUMMARY:${icsEscape(entry.title)}`);
     if (entry.site) lines.push(`LOCATION:${icsEscape(entry.site)}`);
-    if (entry.description || entry.workers) lines.push(`DESCRIPTION:${icsEscape([entry.description, entry.workers && `참여자: ${entry.workers}`].filter(Boolean).join("\n"))}`);
+    const dayNames=Object.keys(entry.workersByDay||{}).filter(d=>spans(entry,d)).sort();
+    const names=[entry.workers&&(dayNames.length?"기본 참여자: ":"참여자: ")+entry.workers,...dayNames.map(d=>d+" 참여자: "+(roster(entry,d)||"없음"))];
+    if(entry.description||names.some(Boolean))lines.push("DESCRIPTION:"+icsEscape([entry.description,...names].filter(Boolean).join("\n")));
     lines.push("END:VEVENT", "END:VCALENDAR");
 
     const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
@@ -746,6 +789,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     let html="";
     if(daily){
       html='<h3>'+esc(task?.title)+'</h3>'+input("기록 날짜","selectDay","date",day,'min="'+task.date+'" max="'+(task.endDate||task.date)+'"')+
+      (roster(task,day)?'<p>배정 인원 · '+esc(roster(task,day))+'</p>':'')+
       '<small>'+esc(data.name)+' · 작업 내용이나 사진을 올리면 투입인원에 포함됩니다.</small>'+
       action("work",note("내가 한 일 (사진만 등록 가능)"),"작업 기록 저장",true)+
       '<p>자동 집계 '+people.length+'명 · '+esc(people.join(", ")||"아직 없음")+'</p>'+
@@ -779,7 +823,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const source=inbound&&records.find(x=>x.id===r.parent);
       html+='<article><b>'+esc([r.day,r.end&&"~ "+r.end,names[r.kind],r.reason,r.vendor,r.drawing,r.people].filter(Boolean).join(" "))+'</b>'+stamp(r)+(source?'<p>발주 · '+esc(source.text)+'</p>':'')+(order&&related?'<p>'+esc(related.title)+'</p>':'')+'<p>'+esc(r.text)+'</p>'+(daily?(r.photos?.length?'<button type="button" data-record-view="'+esc(r.id)+'">현장사진 '+r.photos.length+'장 보기</button>':''):attach(r));
       if(leave){
-        const collisions=state.entries.filter(t=>firstWork(t,r.day,r.end)&&t.workers?.includes(r.name));
+        const collisions=state.entries.filter(t=>assignedDuring(t,r.day,r.end,r.name));
         if(collisions.length)html+='<p>참여자 이름 일치 · 일정 확인 필요 '+esc(collisions.map(t=>t.title).join(", "))+'</p>';
         if(data.lead&&!replies.length)html+=action("review",parent(r.id)+input("","day","hidden",today),"확인 완료");
       }
@@ -1161,6 +1205,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   const endField=form.elements.endDate,startField=form.elements.date;
   const endNote=form.querySelector("[data-end-note]"),includeEnd=form.querySelector("[data-include-end]");
   function describeEnd(){
+    refreshRoster();
     const a=startField.value,b=endField.value||a;
     const excluded=omitted.includes(b),invalid=!a||b<a;
     includeEnd.hidden=!excluded||invalid;
