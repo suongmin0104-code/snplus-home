@@ -681,7 +681,7 @@ function showModule(moduleName) {
   closeMobileMenu();
   document.querySelector("#admin-main")?.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: "smooth" });
-  if (requested === "dashboard") {scheduleCosts();refreshStorage();}
+  if (requested === "dashboard") {scheduleCosts();refreshStorage();if(body.dataset.authState==="authenticated")worklog?.refreshLeave();}
   if (requested === "tasks") worklog?.activate();
   if (["estimate", "production", "inventory"].includes(requested)) operations?.activate(requested);
   if (requested === "users") userManagement?.activate();
@@ -767,6 +767,7 @@ function openIntegrationDialog(key) {
 async function loadOverview({ notify = false } = {}) {
   const overview = await fetchJson("/api/admin/overview");
   applyOverview(overview);
+  if(state.currentModule==="dashboard") worklog?.refreshLeave();
   if(body.dataset.authState==="authenticated"&&state.currentModule==="dashboard")await loadCosts(true);
   if (notify) showToast("업무 현황을 새로 확인했습니다.");
 }

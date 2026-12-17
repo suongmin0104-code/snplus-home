@@ -700,6 +700,33 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   const pane=document.getElementById("field-tools");
   const esc=escapeHtml;
   const fieldUrl=(area,entry="")=>"/api/admin/worklog?field="+area+"&entry="+encodeURIComponent(entry);
+  const board=document.querySelector("#sn-leave-list");
+  let boardVersion=0;
+  function paintLeave(records){
+    const today=todayKey();
+    const checked=new Set(records.filter(r=>r.kind==="review").map(r=>r.parent));
+    const active=records.filter(r=>r.kind==="leave"&&r.end>=today).sort((a,b)=>a.day.localeCompare(b.day));
+    const fmt=d=>d.slice(0,4)===today.slice(0,4)?d.slice(5).replace("-","/"):d.replaceAll("-","/");
+    function group(title,items){
+      const rows=items.map(r=>{
+        const reason=["월차","연차","오전 반차","오후 반차","회사 휴가","지각","조퇴"].includes(r.reason)?r.reason:"휴무";
+        const range=fmt(r.day)+(r.end!==r.day?" ~ "+fmt(r.end):"");
+        return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid #e2ecec"><strong>${esc(r.name)}</strong><span>${reason}</span><span style="margin-left:auto">${esc(range)}</span><small style="color:#546669">${checked.has(r.id)?"확인됨":"신청"}</small></div>`;
+      }).join("");
+      return `<h3 style="font-size:15px;color:#096455;margin:14px 0 6px">${title} · ${items.length}건</h3>`+(rows||'<span style="color:#576c71">등록된 일정이 없습니다.</span>');
+    }
+    board.innerHTML=group("오늘",active.filter(r=>r.day<=today))+group("예정",active.filter(r=>r.day>today));
+  }
+  async function refreshLeave(){
+    if(state.preview||!board)return;
+    const version=++boardVersion;
+    try{
+      const data=await fetchJson(fieldUrl("leave"));
+      if(version===boardVersion)paintLeave(data.records);
+    }catch{
+      if(version===boardVersion)board.textContent="휴가 현황을 불러오지 못했습니다. 새로고침해 주세요.";
+    }
+  }
   let working=false,screen=0;
   function validFiles(files){
     if(files.length>50)throw Error("한 번에 최대 50장입니다.");
@@ -892,7 +919,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       if(!children.has(row.parent))children.set(row.parent,[]);
       children.get(row.parent).push(row);
     }
-    if(order||inbound)orders=records;if(leave)absences=records;if(order||leave||inbound)drawChart();
+    if(order||inbound)orders=records;if(leave){absences=records;boardVersion++;paintLeave(records);}if(order||leave||inbound)drawChart();
     const relevant=daily?records.filter(r=>r.day===day):records;
     const people=[...new Map(relevant.filter(r=>r.kind==="work").map(r=>[r.actor,r.name])).values()];
     const check=relevant.find(r=>r.kind==="crew");
@@ -944,7 +971,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     }
     if(dispatch)html=action("dispatch",dateInput("출고일")+input("도면번호 (선택)","drawing"),"출고 사진 저장",true);
     if(order)html=action("order",input("거래처","vendor","text","","required")+note("발주 품목 · 요청 사항")+dateInput("입고 요청일")+'<label>관련 일정<select name="entry"><option value="">선택 안 함</option>'+state.entries.slice().reverse().map(t=>'<option value="'+esc(t.id)+'" '+(entry===t.id?"selected":"")+'>'+esc(t.date+" "+t.title)+'</option>').join("")+'</select></label>',"발주 등록",true);
-    if(leave)html=action("leave",'<label>종류<select name="reason">'+["연차","오전 반차","오후 반차","회사 휴가","병가","휴무","지각","조퇴"].map(v=>'<option>'+v+'</option>').join("")+'</select></label>'+dateInput("시작일")+input("종료일","end","date",day,"required")+note("인수인계"),"신청 · 통보");
+    if(leave)html=action("leave",'<label>종류<select name="reason">'+["연차","월차","오전 반차","오후 반차","회사 휴가","병가","휴무","지각","조퇴"].map(v=>'<option>'+v+'</option>').join("")+'</select></label>'+dateInput("시작일")+input("종료일","end","date",day,"required")+note("인수인계 (선택)")+"<small>이름과 날짜는 전 직원에게 표시됩니다. 병가는 다른 직원에게 휴무로 표시됩니다.</small>","휴가 등록");
     html+='<h3>등록 내역</h3>';
     const names={inbound:"입고",chat:"대화",crew:"명단 확인",work:"작업",reply:"입고 예정",received:"입고 확인",review:"확인",dispatch:"출고",order:"발주",leave:"휴가"};
     const clock=new Intl.DateTimeFormat("ko-KR",{timeZone:"Asia/Seoul",dateStyle:"medium",timeStyle:"medium"});
@@ -1022,6 +1049,17 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         vendor.readOnly=!!selected;vendor.value=selected?.vendor||"";
       };
     }
+    if(leave){
+      const fields=body.querySelector('form[data-kind="leave"]').elements;
+      const syncDates=()=>{
+        const half=fields.reason.value.endsWith("반차");
+        fields.end.min=fields.day.value;
+        if(half||fields.end.value<fields.day.value)fields.end.value=fields.day.value;
+        fields.end.readOnly=half;
+      };
+      fields.day.onchange=fields.reason.onchange=syncDates;
+      syncDates();
+    }
     const choose=body.querySelector("[name=selectDay]");
     if(choose)choose.onchange=()=>{if(choose.value&&!spans(task,choose.value)){choose.value=day;return showToast("작업에서 제외된 날짜입니다.");}if(!working&&choose.value&&choose.checkValidity())toolsOpen(area,entry,choose.value,"",data)};
     body.querySelectorAll("[data-history]").forEach(b=>b.onclick=()=>{if(!working)toolsOpen(area,entry,b.dataset.history,"",data)});
@@ -1075,7 +1113,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   document.addEventListener("click",e=>{
     const btn=e.target.closest("[data-tools]");
     if(!btn||working)return;
-    toolsOpen(btn.dataset.tools,btn.dataset.entry||"",["dispatch","inbound"].includes(btn.dataset.tools)?todayKey():state.selectedDate);
+    toolsOpen(btn.dataset.tools,btn.dataset.entry||"",(btn.hasAttribute("data-home-leave")||["dispatch","inbound"].includes(btn.dataset.tools))?todayKey():state.selectedDate);
   });
   const billEl=id=>document.getElementById("bill-"+id);
   const bills=document.getElementById("sn-bills");
@@ -1499,7 +1537,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       if (!state.loaded) await reload();
       else refreshBillTotals();
     },
-    reload,
+    reload,refreshLeave,
     enablePreview() {
       state.preview = true;
       state.loaded = false;
@@ -1514,6 +1552,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       photoGrid.replaceChildren();
       state.loaded = false;
       monthCache=null;
+      boardVersion++;board.replaceChildren();
       orders=[];absences=[];projectFilter.value="";filter.value="";render();
       clearPendingPhotos();
       if (dialog.open) dialog.close();
