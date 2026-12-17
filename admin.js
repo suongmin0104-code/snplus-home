@@ -392,6 +392,7 @@ const modulePermissions = {
   tax: "tax",
   clients: "clients",
   tasks: "worklog",
+  teams: "worklog",
   "document-editor": "estimate",
   templates: "documents",
   documents: "documents",
@@ -670,14 +671,16 @@ function showModule(moduleName) {
     window.location.assign(isPreview ? "/tax-dashboard.html?ui-preview=1" : "/admin/tax");
     return;
   }
-  const requested = document.querySelector(`[data-module-view="${moduleName}"]`) ? moduleName : "dashboard";
+  // The staff team view reuses the field calendar, with its own navigation and filters.
+  const requested = moduleName === "teams" || document.querySelector(`[data-module-view="${moduleName}"]`) ? moduleName : "dashboard";
+  const viewName = requested === "teams" ? "tasks" : requested;
   if (!canUseModule(requested)) {
     showToast("이 업무를 사용할 권한이 없습니다. 총책임자에게 문의해 주세요.");
     return;
   }
   state.currentModule = requested;
   document.querySelectorAll("[data-module-view]").forEach((view) => {
-    view.classList.toggle("is-active", view.dataset.moduleView === requested);
+    view.classList.toggle("is-active", view.dataset.moduleView === viewName);
   });
   document.querySelectorAll("[data-module]").forEach((button) => {
     const active = button.dataset.module === requested;
@@ -688,7 +691,7 @@ function showModule(moduleName) {
   document.querySelector("#admin-main")?.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: "instant" });
   if (requested === "dashboard") {scheduleCosts();refreshStorage();if(body.dataset.authState==="authenticated")worklog?.refreshLeave();}
-  if (requested === "tasks") worklog?.activate();
+  if (viewName === "tasks") worklog?.activate(requested === "teams");
   if (["estimate", "production", "inventory"].includes(requested)) operations?.activate(requested);
   if (requested === "users") userManagement?.activate();
 }
@@ -967,7 +970,7 @@ document.querySelector("[data-refresh]")?.addEventListener("click", async (event
     if (state.currentModule === "dashboard") {
       await loadOverview({ notify: true });
       refreshStorage(true);
-    } else if (state.currentModule === "tasks") {
+    } else if (state.currentModule === "tasks" || state.currentModule === "teams") {
       await worklog.reload({ notify: true });
     } else if (["estimate", "production", "inventory"].includes(state.currentModule)) {
       const refreshed = await operations.reload(state.currentModule);

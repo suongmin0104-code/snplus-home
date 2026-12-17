@@ -206,9 +206,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   const projectFilter=document.querySelector("#project-select");
   const projects=()=>[...new Map(state.entries.filter(x=>x.projectId).map(x=>[x.projectId,x.projectName])).entries()];
   const projectOptions=()=>projects().map(([id,name])=>new Option(name+" · "+id.slice(0,8),id));
-  const teams=setupTeamCalendar(fetchJson,()=>{if(state.loaded)render()});
+  const teams=setupTeamCalendar(fetchJson,()=>{if(state.loaded||teams.dedicated)render()},onUnauthorized);
   const calendarRows=()=>[...(teams.company()?state.entries:[]),...teams.entries()];
-  const matches=e=>(!filter.value||clientName(e)===filter.value)&&(!projectFilter.value||projectFilter.value===e.projectId);
+  const matches=e=>teams.dedicated?!!e.team:(!filter.value||clientName(e)===filter.value)&&(!projectFilter.value||projectFilter.value===e.projectId);
   projectFilter.onchange=()=>{filter.value="";render();document.querySelector("#project-chart").open=!!projectFilter.value};
   let orders=[],absences=[];
   const chart=document.querySelector("#project-chart");
@@ -294,10 +294,10 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     document.querySelector("#sn-client-options").replaceChildren(...[...suggestions].map(n=>new Option(n,n)));
   }
   function renderClients(){
-    syncFilterOptions();
+    if(!teams.dedicated)syncFilterOptions();
     const month=dateKey(state.visibleMonth).slice(0,7);
     const rows=calendarRows().filter(e=>matches(e)&&inMonth(e,month));
-    document.querySelector("#sn-count").textContent=Number(month.slice(5))+"월 거래처별 일정 · "+rows.length+"건";
+    document.querySelector("#sn-count").textContent=Number(month.slice(5))+(teams.dedicated?"월 팀별 일정 · ":"월 거래처별 일정 · ")+rows.length+"건";
     groupBox.replaceChildren();
     if(!clientPanel.open)return;
     const grouped=new Map();
@@ -359,14 +359,14 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
 
   function renderCalendar() {
-    calendar.setAttribute("aria-busy",String(!state.loaded&&state.loading));
+    calendar.setAttribute("aria-busy",String(!teams.dedicated&&!state.loaded&&state.loading));
     const year=state.visibleMonth.getFullYear(), month=state.visibleMonth.getMonth();
     const offset=new Date(year,month,1).getDay();
     const start=new Date(year,month,1-offset);
     const size=Math.ceil((offset+new Date(year,month+1,0).getDate())/7)*7;
     const today=todayKey(), gridStart=dateKey(start), gridEnd=addDays(gridStart,size-1);
     renderClients();
-    drawChart();
+    if(!teams.dedicated)drawChart();
     const days=Array.from({length:size},(_,i)=>({key:addDays(gridStart,i),titles:[],total:0}));
     // Only walk the visible part of a schedule. Avoid scanning all records per cell.
     const epoch=Date.parse(gridStart);
@@ -406,6 +406,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
 
   function markLeaveDays(){
+    if(teams.dedicated)return;
     const cells=calendar.querySelectorAll("[data-worklog-date]");
     if(!cells.length)return;
     const start=cells[0].dataset.worklogDate, end=cells[cells.length-1].dataset.worklogDate;
@@ -493,12 +494,13 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     selectedLabel.classList.toggle("sn-red-date",!!holiday||date.getDay()===0);
     if (holiday) selectedLabel.textContent += " · " + holiday;
     list.scrollTop=0;
-    if(!state.loaded)return;
+    if(teams.dedicated&&!teams.ready){list.replaceChildren();return}
+    if(!teams.dedicated&&!state.loaded)return;
     const entries = entriesForSelectedDate();
     list.innerHTML = entries.length
       ? entries.map(entryMarkup).join("")
-      : `<div class="worklog-empty"><i data-lucide="calendar-check-2"></i><strong>등록된 일정이 없습니다.</strong><span>일정 없이도 위 버튼에서 영수증을 등록할 수 있습니다.</span></div>`;
-    list.insertAdjacentHTML("afterbegin",'<button type="button" class="sn-bill-btn" data-bill="outing">외근·기타 카드 영수증</button>');
+      : `<div class="worklog-empty"><i data-lucide="calendar-check-2"></i><strong>등록된 일정이 없습니다.</strong><span>${teams.dedicated?"시공팀이 등록한 일정이 여기에 표시됩니다.":"일정 없이도 위 버튼에서 영수증을 등록할 수 있습니다."}</span></div>`;
+    if(!teams.dedicated)list.insertAdjacentHTML("afterbegin",'<button type="button" class="sn-bill-btn" data-bill="outing">외근·기타 카드 영수증</button>');
     refreshIcons(list);
     refreshBillTotals();
   }
@@ -514,6 +516,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
 
   async function reload({ notify = false } = {}) {
+    if(teams.dedicated)return state.preview?undefined:teams.load();
     if (state.loading) return;
     if(!state.preview)teams.load();
     const requestId = ++state.loadRequest;
@@ -778,7 +781,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       previous?.setAttribute("aria-selected","false");
       button.classList.add("is-selected");
       button.setAttribute("aria-selected","true");
-      if(chart.open)drawChart();else drawAlerts();
+      if(!teams.dedicated){if(chart.open)drawChart();else drawAlerts();}
     }
     renderAgenda();
   });
@@ -829,7 +832,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden||document.body.dataset.authState!=="authenticated"||state.preview)return;
-    if(document.querySelector('[data-module-view="dashboard"].is-active,[data-module-view="tasks"].is-active'))refreshLeave();
+    if(document.querySelector('[data-module-view="dashboard"].is-active,[data-module-view="tasks"].is-active:not(.teams-view)'))refreshLeave();
   });
   let working=false,screen=0;
   function validFiles(files){
@@ -1690,7 +1693,16 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   });
 
   return {
-    async activate() {
+    async activate(teamOnly=false) {
+      const changed=teams.dedicated!==teamOnly;
+      teams.setMode(teamOnly);
+      if(teamOnly){
+        if(state.loading)ignorePendingReload();
+        render();
+        if(!state.preview)await teams.load();
+        return;
+      }
+      if(changed&&state.loaded)render();
       if (!state.loaded) await reload();
       else {refreshBillTotals();refreshLeave();if(!state.preview)teams.load();}
     },

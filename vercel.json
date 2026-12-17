@@ -2,6 +2,8 @@
   "crons": [{"path":"/api/admin/storage","schedule":"10 18 * * *"}],
   "functions": {"api/admin/storage.js":{"maxDuration":300}},
   "rewrites": [
+    { "source": "/team", "destination": "/team.html" },
+    { "source": "/team/", "destination": "/team.html" },
     {
       "source": "/bollard",
       "destination": "/bollard.html"
@@ -36,6 +38,15 @@
     }
   ],
   "headers": [
+    {
+      "source": "/(team|team/|team.html)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, max-age=0" },
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "no-referrer" }
+      ]
+    },
     {
       "source": "/bollard",
       "headers": [

@@ -38,10 +38,13 @@
           <img src="./assets/company/sn-logo-mark-small.png" alt="" width="58" height="58" decoding="async" />
           <span><strong>주식회사 에스앤</strong><small>SN WORKSPACE</small></span>
         </a>
+        <a class="team-entrance" href="/team">
+          <span class="summary-icon"><i data-lucide="users-round"></i></span>
+          <span><strong>시공팀 일정</strong><small>우리 팀 달력 열기</small></span>
+          <i data-lucide="arrow-right"></i>
+        </a>
         <div class="login-copy">
-          <span class="eyebrow"><i data-lucide="shield-check"></i> INTERNAL ACCESS</span>
-          <h1 id="login-title">업무포털 로그인</h1>
-          <p>회사 업무자료를 보호하기 위해 승인된 계정으로만 접속할 수 있습니다.</p>
+          <h1 id="login-title">에스앤 직원 로그인</h1>
         </div>
         <div class="login-mode-tabs" role="tablist" aria-label="로그인 방식">
           <button class="is-active" type="button" role="tab" aria-selected="true" data-auth-mode="login">로그인</button>
@@ -142,6 +145,7 @@
           <button class="portal-nav is-active" type="button" data-module="dashboard"><i data-lucide="layout-dashboard"></i><span>통합 현황</span></button>
           <p class="nav-label nav-label-group">업무 운영</p>
           <button class="portal-nav" type="button" data-module="tasks"><i data-lucide="hard-hat"></i><span>현장 관리</span></button>
+          <button class="portal-nav" type="button" data-module="teams"><i data-lucide="users-round"></i><span>시공팀 일정</span></button>
           <button class="portal-nav" type="button" data-module="production"><i data-lucide="factory"></i><span>생산 관리</span></button>
           <button class="portal-nav" type="button" data-tools="dispatch"><i data-lucide="package-minus"></i><span>출고 관리</span></button>
           <button class="portal-nav" type="button" data-tools="inbound"><i data-lucide="package-plus"></i><span>입고 관리</span></button>
@@ -190,6 +194,10 @@
               <button class="summary-card summary-card-link" type="button" data-go-module="production">
                 <span class="summary-icon tone-blue"><i data-lucide="factory"></i></span>
                 <strong>생산 관리</strong><i data-lucide="chevron-right"></i><small>생산일보 · 완료 확인</small>
+              </button>
+              <button class="summary-card summary-card-link team-shortcut" type="button" data-go-module="teams">
+                <span class="summary-icon"><i data-lucide="users-round"></i></span>
+                <strong>시공팀 일정</strong><i data-lucide="chevron-right"></i><small>팀별 달력 모아보기</small>
               </button>
               <button class="summary-card summary-card-link" type="button" data-tools="dispatch">
                 <span class="summary-icon tone-violet"><i data-lucide="package-minus"></i></span>
@@ -326,16 +334,18 @@
           <section class="module-view" data-module-view="tasks" aria-labelledby="tasks-title">
             <header class="sn-field-heading">
               <h1 id="tasks-title">현장 일정</h1>
+              <button class="secondary-button compact-button team-only" type="button" data-go-module="tasks"><i data-lucide="calendar-days"></i>현장 일정 보기</button>
               <button class="primary-button" type="button" data-worklog-new><i data-lucide="plus"></i>일정 등록</button>
             </header>
             <section id="team-schedules" aria-label="시공팀 일정">
+              <div class="team-only team-picker" role="group" aria-label="시공팀별 달력"></div>
               <div>
                 <select aria-label="시공팀 선택"><option value="">회사 + 전체 시공팀</option></select>
                 <output></output>
               </div>
               <details hidden>
                 <summary>시공팀 관리 · 초대 링크</summary>
-                <p>링크를 가진 사람은 해당 팀의 일정만 보고 작성합니다. 팀 외부에 노출되면 재발급하세요.</p>
+                <p>각 팀장에게 해당 팀의 초대 링크만 보내세요. 첫 로그인 때 팀 연결을 기억하면 다음부터 업무포털의 ‘시공팀 일정’으로 들어올 수 있습니다.</p>
                 <div class="team-list"></div>
                 <form><input name="teamName" aria-label="새 시공팀 이름" required maxlength="32" placeholder="새 시공팀 이름"><button type="submit" class="primary-button">팀 추가</button></form>
               </details>
@@ -356,7 +366,7 @@
                 </header>
                 <div class="worklog-weekdays" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
                 <div class="worklog-calendar-grid" data-worklog-calendar role="grid" aria-label="월간 업무 달력"></div>
-                <div class="sn-key"><span>현장 일정</span><span>휴가·부재</span><span>공휴일</span></div>
+                <div class="sn-key"><span id="calendar-kind">현장 일정</span><span>휴가·부재</span><span>공휴일</span></div>
               </section>
 
               <section class="worklog-agenda-panel" aria-labelledby="worklog-selected-label">

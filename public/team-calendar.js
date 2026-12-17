@@ -1,27 +1,86 @@
 (()=>{
 const $=id=>document.getElementById(id);
-let session="",key=location.hash.slice(1);
-if(key)history.replaceState(null,"",location.pathname);
-try{if(key){sessionStorage.removeItem("teamSession");sessionStorage.setItem("myTeam",key)}else{key=sessionStorage.getItem("myTeam");session=sessionStorage.getItem("teamSession")||""}}catch{}
 const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul"}).format(new Date());
+let key=location.hash.slice(1),session="";
 let selected=today(),rows=[],draft=null,version=0,busy=false;
-function clear(message,keep=false){
-  version++;if(!keep)key="";session="";$("login").hidden=!keep;$("pass").value="";rows=[];draft=null;
-  try{sessionStorage.removeItem("teamSession");if(!keep)sessionStorage.removeItem("myTeam")}catch{}
-  $("editor").close();$("form").reset();$("name").textContent="팀 일정";
-  $("view").hidden=$("exit").hidden=true;$("list").replaceChildren();$("grid").replaceChildren();
+function store(name,value){
+  try{
+    if(value)sessionStorage.setItem(name,value);
+    else sessionStorage.removeItem(name);
+  }catch{}
+}
+if(key){
+  history.replaceState(null,"",location.pathname);
+  store("teamSession","");
+  store("myTeam","");
+}else{
+  try{
+    key=sessionStorage.getItem("myTeam")||"";
+    session=sessionStorage.getItem("teamSession")||"";
+  }catch{}
+}
+function notice(message,error=false){
   $("notice").textContent=message;
+  $("notice").classList.toggle("error",error);
+}
+function showEntry(connected,message="",error=false){
+  version++;
+  if(!connected)key="";
+  session="";rows=[];draft=null;
+  store("myTeam",key);store("teamSession","");
+  $("editor").close();$("form").reset();
+  $("invite").value=$("pass").value="";
+  if(!error||!connected)$("user").value="";
+  $("name").textContent="시공팀 일정";
+  $("view").hidden=$("exit").hidden=$("retry").hidden=true;
+  $("list").replaceChildren();$("grid").replaceChildren();
+  $("access").hidden=!connected;
+  $("connect").hidden=connected;
+  $("remember-row").hidden=!key;
+  notice(message,error);
 }
 async function request(body){
-  const response=await fetch("/api/admin/worklog?calendar=external",{credentials:"omit",cache:"no-store",
-    method:body?"POST":"GET",headers:{"X-SN-Session":session,"X-SN-Team":key,"X-SN-Calendar":"1","Content-Type":"application/json"},
-    body:body?JSON.stringify(body):undefined});
+  const generation=version;
+  const response=await fetch("/api/admin/worklog?calendar=external",{
+    credentials:"same-origin",cache:"no-store",method:body?"POST":"GET",
+    headers:{"X-SN-Session":session,"X-SN-Team":key,"X-SN-Calendar":"1","Content-Type":"application/json"},
+    body:body?JSON.stringify(body):undefined
+  });
   const data=await response.json();
-  if(response.status===401)clear(data.message,true);
-  if(response.status===403)clear(data.message);
+  if(generation===version){
+    if(response.status===403)showEntry(false,data.message,true);
+    if(response.status===401)showEntry(true,data.message,true);
+  }
   if(!data.ok)throw Error(data.message||"다시 확인하세요.");
   return data;
 }
+async function start(){
+  $("retry").hidden=true;
+  if(session)return refresh();
+  const generation=++version;
+  $("join").disabled=true;
+  notice("팀 연결을 확인하는 중입니다.");
+  try{
+    const data=await request({action:"connection"});
+    if(generation===version)showEntry(data.connected);
+  }catch{
+    if(generation!==version)return;
+    notice("팀에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.",true);
+    $("retry").hidden=false;
+  }finally{$("join").disabled=false}
+}
+$("invite-form").onsubmit=e=>{
+  e.preventDefault();
+  try{
+    const url=new URL($("invite").value.trim());
+    if(url.origin!==location.origin||!["/team","/team/","/team.html"].includes(url.pathname)||
+       !/^#[a-f0-9-]{36}\.[\w-]{43}$/.test(url.hash))throw Error();
+    key=url.hash.slice(1);
+    $("invite").value="";
+    start();
+  }catch{notice("에스앤에서 받은 초대 링크 전체를 붙여넣어 주세요.",true)}
+};
+$("retry").onclick=start;
 function el(parent,tag,value){
   const n=document.createElement(tag);n.textContent=value;parent.append(n);return n;
 }
@@ -49,14 +108,20 @@ function draw(){
   if(!list.childElementCount)el(list,"p","이날은 등록된 일정이 없습니다.").id="empty";
 }
 async function refresh(){
-  if(!key)return clear("에스앤에서 받은 팀 전용 링크로 열어 주세요.");
+  if(!session)return;
   const generation=++version;
   try{
     const data=await request();
     if(generation!==version)return;
+    $("access").hidden=$("connect").hidden=$("retry").hidden=true;
     $("name").textContent=data.name;$("view").hidden=$("exit").hidden=false;
-    $("notice").textContent="";rows=data.entries;draw();
-  }catch(e){if(generation===version)$("notice").textContent="일정을 불러오지 못했습니다. 화면을 새로고침해 주세요."}
+    notice("");rows=data.entries;draw();
+  }catch{
+    if(generation===version){
+      notice("일정을 불러오지 못했습니다. 다시 시도해 주세요.",true);
+      $("retry").hidden=false;
+    }
+  }
 }
 function edit(row){
   draft=row;$("mode").textContent=row?"일정 수정":"일정 등록";
@@ -68,7 +133,7 @@ function edit(row){
 $("start").onchange=()=>{const old=$("end").min;$("end").min=$("start").value;
   if($("end").value===old||$("end").value<$("start").value)$("end").value=$("start").value};
 async function save(cancel){
-  if(busy||!key)return;
+  if(busy||!session)return;
   if(cancel&&(!draft||!confirm("이 일정을 취소할까요? 에스앤 달력에서도 사라집니다.")))return;
   busy=true;version++;$("save").disabled=$("cancel").disabled=$("close").disabled=true;
   try{
@@ -81,7 +146,14 @@ async function save(cancel){
 $("form").onsubmit=e=>{e.preventDefault();save(false)};
 $("cancel").onclick=()=>save(true);$("close").onclick=()=>$("editor").close();
 $("editor").oncancel=e=>{if(busy)e.preventDefault()};
-$("new").onclick=()=>edit(null);$("exit").onclick=()=>clear("로그아웃했습니다.",true);
+$("new").onclick=()=>edit(null);
+$("exit").onclick=async()=>{
+  showEntry(false);
+  $("connect").hidden=true;
+  await start();
+  if(!$("retry").hidden||session)return;
+  notice("로그아웃했습니다.");
+};
 $("sync").onclick=refresh;$("today").onclick=()=>{selected=today();draw()};
 function step(delta){
   const [y,m]=selected.split("-").map(Number);
@@ -89,17 +161,41 @@ function step(delta){
 }
 $("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
 window.addEventListener("hashchange",()=>location.reload());
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&key&&session&&!busy)refresh()});
-setInterval(()=>{if(!document.hidden&&key&&session&&!busy)refresh()},60000);
-$("login").onsubmit=async e=>{
-  e.preventDefault();$("enter").disabled=true;
+window.addEventListener("pageshow",event=>{if(event.persisted)location.reload()});
+function poll(){
+  if(!document.hidden&&session&&!busy)refresh();
+}
+document.addEventListener("visibilitychange",poll);
+setInterval(poll,60000);
+const disconnect=document.querySelectorAll("[data-disconnect]");
+function lock(locked){
+  busy=locked;
+  $("enter").disabled=$("exit").disabled=locked;
+  for(const button of disconnect)button.disabled=locked;
+}
+for(const button of disconnect)button.onclick=async()=>{
+  if(busy||!confirm("이 브라우저의 팀 연결을 해제할까요? 다시 로그인하려면 초대 링크가 필요합니다."))return;
+  lock(true);version++;
   try{
-    const data=await request({action:"login",name:$("user").value,password:$("pass").value});
-    session=data.session;$("pass").value="";$("login").hidden=true;
-    try{sessionStorage.setItem("teamSession",session)}catch{}
-    await refresh();
-  }catch(err){$("notice").textContent=err.message}
-  finally{$("enter").disabled=false}
+    await request({action:"forget"});
+    showEntry(false,"이 브라우저에서 팀 연결을 해제했습니다.");
+  }catch{notice("연결을 해제하지 못했습니다. 다시 시도해 주세요.",true)}
+  finally{lock(false)}
 };
-refresh();
+$("login").onsubmit=async e=>{
+  e.preventDefault();
+  if(busy)return;
+  lock(true);version++;
+  notice("로그인하는 중입니다.");
+  try{
+    const data=await request({action:"login",name:$("user").value,password:$("pass").value,
+      remember:!!key&&$("remember").checked});
+    session=data.session;
+    $("login").reset();$("access").hidden=true;
+    store("teamSession",session);
+    await refresh();
+  }catch(err){notice(err.message,true)}
+  finally{$("pass").value="";lock(false)}
+};
+start();
 })();
