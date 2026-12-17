@@ -16,8 +16,8 @@
     <link rel="manifest" href="/admin.webmanifest?v=0.12.2" />
     <link rel="stylesheet" href="./admin.css?v=0.12.2" />
     <link rel="stylesheet" href="./admin-operations.css?v=0.12.2" />
-    <script type="module" src="./admin.js?v=0.17.2"></script>
-  <link rel="stylesheet" href="./admin-field.css?v=0.17.2" />
+    <script type="module" src="./admin.js?v=0.18.0"></script>
+  <link rel="stylesheet" href="./admin-field.css?v=0.18.0" />
   </head>
   <body data-auth-state="loading">
     <a class="skip-link" href="#admin-main">본문으로 바로가기</a>
@@ -167,61 +167,75 @@
       <main class="portal-main" id="admin-main" tabindex="-1">
         <div class="portal-content">
           <section class="module-view is-active" data-module-view="dashboard" aria-labelledby="dashboard-title">
-            <div class="page-heading">
-              <div><p class="eyebrow">BUSINESS OVERVIEW</p><h1 id="dashboard-title">통합 현황</h1><p data-today-label></p></div>
-              <button class="secondary-button" type="button" data-open-settings><i data-lucide="plug-zap"></i> ERP 연결 관리</button>
+            <header class="sn-welcome">
+              <div><h1 id="dashboard-title">오늘의 업무</h1><p data-today-label></p></div>
+              <svg aria-hidden="true" viewBox="0 0 260 110" fill="none" preserveAspectRatio="xMaxYMax meet">
+                <circle cx="203" cy="30" r="15" fill="#ffdca3"/>
+                <path d="M0 103 48 90 87 94 134 64 163 70 211 45 236 51 260 34V110H0" fill="#24777d"/>
+                <path d="M0 110 112 90 160 93 201 71 260 61V110Z" fill="#1c606c"/>
+                <g stroke="#a9ede3" stroke-linecap="round">
+                  <path d="M10 99 261 70M135 89 147 15 155 104M223 84 225 41 231 94" stroke-width="3"/>
+                  <path d="M55 93 147 16 217 75M79 90 146 24 201 76M102 88 144 32 187 78M124 85 143 42 173 80M187 78 225 42 261 71M202 76 225 47 253 71M214 74 225 54 241 72" stroke-width="1.2"/>
+                  <path d="M35 99 260 73" stroke-width="1.6"/>
+                </g>
+                <path d="M91 104H125M157 100H217M175 106H195M222 95H255" stroke="#79b8bb" stroke-linecap="round"/>
+              </svg>
+            </header>
+            <div class="summary-grid sn-shortcuts">
+              <button class="summary-card summary-card-link" type="button" data-go-module="tasks">
+                <span class="summary-icon tone-teal"><i data-lucide="calendar-days"></i></span>
+                <strong>현장 일정</strong><i data-lucide="chevron-right"></i><small>달력 · 작업일지 · 사진</small>
+              </button>
+              <button class="summary-card summary-card-link" type="button" data-go-module="production">
+                <span class="summary-icon tone-blue"><i data-lucide="factory"></i></span>
+                <strong>생산 관리</strong><i data-lucide="chevron-right"></i><small>생산일보 · 완료 확인</small>
+              </button>
+              <button class="summary-card summary-card-link" type="button" data-tools="dispatch">
+                <span class="summary-icon tone-violet"><i data-lucide="package-minus"></i></span>
+                <strong>출고 등록</strong><i data-lucide="chevron-right"></i><small>도면번호 · 출고 사진</small>
+              </button>
+              <button class="summary-card summary-card-link" type="button" data-tools="inbound">
+                <span class="summary-icon tone-amber"><i data-lucide="package-plus"></i></span>
+                <strong>입고 등록</strong><i data-lucide="chevron-right"></i><small>거래명세서 · 제품 사진</small>
+              </button>
             </div>
-
-            <div class="system-notice" data-system-notice>
-              <i data-lucide="circle-alert"></i>
-              <div><strong>현장부터 사무까지 한 포털에서 관리합니다.</strong><span>모든 직원이 현장, 생산, 출고, 견적과 부서장 기능을 함께 사용합니다.</span></div>
-              <button type="button" data-go-module="users">직원 관리 <i data-lucide="chevron-right"></i></button>
+            <div class="sn-expense-actions">
+              <button type="button" data-card-expense="outing"><i data-lucide="receipt-text"></i>외근·기타 영수증</button>
+              <button type="button" data-card-expense="factory"><i data-lucide="factory"></i>공장 영수증</button>
             </div>
-
+            <section class="sn-leave" aria-label="직원 휴가 현황">
+              <header>
+                <h2>직원 휴가 현황</h2>
+                <button type="button" class="primary-button" data-tools="leave" data-home-leave><i data-lucide="plus"></i>휴가 등록</button>
+              </header>
+              <div id="sn-leave-list" aria-live="polite">휴가 현황 확인 중…</div>
+            </section>
+            <section id="sn-costs" hidden aria-label="월별 지출">
+              <header><h2>월별 지출</h2><input type="month" aria-label="지출 월 선택"></header>
+              <div data-cost-body aria-live="polite"></div>
+            </section>
+            <section id="sn-storage" hidden aria-label="저장공간 관리"></section>
+            <details class="sn-support">
+              <summary>포털 이용 안내 · 설정</summary>
+              <div class="system-notice" data-system-notice>
+                <i data-lucide="shield-check"></i>
+                <div><strong>직원 공용 업무공간</strong><span>휴가 일정과 영수증은 전 직원이 볼 수 있습니다.</span></div>
+                <button type="button" data-go-module="users">직원 관리 <i data-lucide="chevron-right"></i></button>
+              </div>
             <section class="app-install-card" data-app-install-card>
               <span class="app-install-icon"><i data-lucide="smartphone"></i></span>
               <div><strong>휴대폰에 SN 업무앱 설치</strong><p>현장·생산·출고·입고를 홈 화면에서 바로 열고, 사진 촬영과 PDF 공유를 편하게 사용하세요.</p></div>
               <button class="primary-button" type="button" data-install-app><i data-lucide="download"></i><span data-install-label>설치 안내</span></button>
             </section>
 
-            <div class="summary-grid">
-              <button class="summary-card summary-card-link" type="button" data-go-module="tasks" aria-label="현장 일정 상세 화면 열기">
-                <span class="summary-icon tone-teal"><i data-lucide="hard-hat"></i></span>
-                <span class="summary-card-copy"><span class="summary-card-label">현장 일정</span><strong class="summary-card-action"><span data-summary="tasks">확인 중</span><i data-lucide="chevron-right"></i></strong><small data-summary-note="tasks">현장 업무일지</small></span>
-              </button>
-              <button class="summary-card summary-card-link" type="button" data-go-module="production" aria-label="생산중 작업 상세 화면 열기">
-                <span class="summary-icon tone-blue"><i data-lucide="factory"></i></span>
-                <span class="summary-card-copy"><span class="summary-card-label">생산중 작업</span><strong class="summary-card-action"><span data-summary="production">확인 중</span><i data-lucide="chevron-right"></i></strong><small data-summary-note="production">생산일보</small></span>
-              </button>
-              <button class="summary-card summary-card-link" type="button" data-tools="dispatch" aria-label="출고 관리">
-                <span class="summary-icon tone-violet"><i data-lucide="package-minus"></i></span>
-                <span class="summary-card-copy"><span class="summary-card-label">출고</span><strong class="summary-card-action"><span>출고 등록</span><i data-lucide="chevron-right"></i></strong><small>사진 · 도면번호</small></span>
-              </button>
-              <button class="summary-card summary-card-link" type="button" data-tools="inbound" aria-label="입고 관리">
-                <span class="summary-icon tone-amber"><i data-lucide="package-plus"></i></span>
-                <span class="summary-card-copy"><span class="summary-card-label">입고</span><strong class="summary-card-action"><span>입고 등록</span><i data-lucide="chevron-right"></i></strong><small>입고 사진 · 검수</small></span>
-              </button>
-            </div>
-
-            <section aria-label="직원 휴가 현황" style="padding:16px;margin:16px 0;background:white;border:1px solid #dae4e4;border-radius:14px">
-              <header style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-                <h2 style="margin:0;font-size:19px">직원 휴가 현황</h2>
-                <button type="button" class="primary-button" data-tools="leave" data-home-leave style="width:auto">＋ 휴가 등록</button>
-              </header>
-              <p style="font-size:13px;color:#546669;margin:8px 0">월차 · 연차 · 반차 등 부재 일정을 전 직원이 봅니다.</p>
-              <div id="sn-leave-list" aria-live="polite" style="font-size:14px;overflow-wrap:anywhere">휴가 현황 확인 중…</div>
-            </section>
             <section class="integration-strip">
               <div class="integration-copy"><span class="panel-icon"><i data-lucide="workflow"></i></span><span><strong>업무 시스템 상태</strong><small>견적 ERP 연결 상태를 확인합니다.</small></span></div>
               <div class="integration-list">
                 <button type="button" data-integration="estimate"><span><i data-lucide="file-spreadsheet"></i><strong>견적 ERP</strong></span><span class="status-pill is-pending" data-integration-pill="estimate">연결 전</span></button>
               </div>
             </section>
-            <section id="sn-storage" hidden aria-label="저장공간 관리"></section>
-            <section id="sn-costs" hidden aria-label="월별 지출">
-              <header><h2>월별 지출</h2><input type="month" aria-label="지출 월 선택"></header>
-              <div data-cost-body aria-live="polite"></div>
-            </section>
+              <button type="button" class="secondary-button" data-open-settings><i data-lucide="plug-zap"></i>ERP 연결 관리</button>
+            </details>
           </section>
 
           <section class="module-view" data-module-view="production" aria-labelledby="production-title">
@@ -309,20 +323,15 @@
           </section>
 
           <section class="module-view" data-module-view="tasks" aria-labelledby="tasks-title">
-            <div class="page-heading worklog-page-heading">
-              <div><p class="eyebrow">FIELD MANAGEMENT</p><h1 id="tasks-title">현장 관리</h1><p>일정을 선택해 개인 작업일지와 사진, 영수증을 날짜별로 남기세요.</p></div>
-              <button class="primary-button" type="button" data-worklog-new><i data-lucide="calendar-plus"></i> 현장일보 등록</button>
+            <header class="sn-field-heading">
+              <h1 id="tasks-title">현장 일정</h1>
+              <button class="primary-button" type="button" data-worklog-new><i data-lucide="plus"></i>일정 등록</button>
+            </header>
+            <div class="sn-filter-row">
+              <select aria-label="직접 거래처" id="sn-filter"><option value="">전체 거래처</option></select>
+              <select aria-label="프로젝트" id="project-select"><option value="">전체 프로젝트</option></select>
             </div>
-
-            <div class="worklog-summary" aria-label="업무일지 요약">
-              <article><span class="tone-blue"><i data-lucide="clipboard-list"></i></span><div><small>전체 일정</small><strong data-worklog-stat="total">0건</strong></div></article>
-              <article><span class="tone-teal"><i data-lucide="calendar-days"></i></span><div><small>오늘 일정</small><strong data-worklog-stat="today">0건</strong></div></article>
-              <article><span class="tone-amber"><i data-lucide="calendar-check-2"></i></span><div><small>이번 달</small><strong data-worklog-stat="month">0건</strong></div></article>
-              <article><span class="tone-violet"><i data-lucide="camera"></i></span><div><small>사진 기록</small><strong data-worklog-stat="photos">0장</strong></div></article>
-            </div>
-
-            <div class="field-actions"><button type="button" data-tools="order">발주 · 입고</button><button type="button" data-tools="leave">휴가 · 근무</button><button type="button" id="bill-month">월별 영수증</button></div><div class="sn-month"><label>직접 거래처 <select id="sn-filter"><option value="">전체 거래처</option></select></label><details><summary id="sn-count">월별 현황</summary><div id="sn-groups"></div></details></div>
-          <div class="sn-month"><label>프로젝트<select id="project-select"><option value="">전체 프로젝트</option></select></label><div id="field-alerts"></div></div><div class="worklog-layout">
+            <div class="worklog-layout">
               <section class="worklog-calendar-panel" aria-labelledby="worklog-month-label">
                 <header class="worklog-calendar-head">
                   <div>
@@ -334,19 +343,34 @@
                 </header>
                 <div class="worklog-weekdays" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
                 <div class="worklog-calendar-grid" data-worklog-calendar role="grid" aria-label="월간 업무 달력"></div>
+                <div class="sn-key"><span>현장 일정</span><span>휴가·부재</span><span>공휴일</span></div>
               </section>
 
               <section class="worklog-agenda-panel" aria-labelledby="worklog-selected-label">
                 <header>
-                  <div><p class="eyebrow">DAILY LOG</p><h2 id="worklog-selected-label" data-worklog-selected-label></h2></div>
+                  <div><h2 id="worklog-selected-label" data-worklog-selected-label></h2></div>
                   <button class="icon-button" type="button" data-worklog-new aria-label="선택한 날짜에 일정 추가" title="일정 추가"><i data-lucide="plus"></i></button>
                 </header>
+                <div id="field-alerts" aria-live="polite"></div>
                 <div class="worklog-agenda-list" data-worklog-list aria-live="polite">
                   <div class="worklog-loading"><i data-lucide="loader-circle"></i><span>업무일지를 불러오는 중입니다.</span></div>
                 </div>
               </section>
             </div>
-          <details class="sn-month" id="project-chart"><summary>전체 공정표</summary><div></div></details>
+            <div class="field-actions">
+              <button type="button" data-tools="order">발주 · 입고</button>
+              <button type="button" data-tools="leave">휴가 · 근무</button>
+              <button type="button" id="bill-month">월별 영수증</button>
+            </div>
+            <details class="sn-month" id="sn-by-client"><summary id="sn-count">월별 현황</summary><div id="sn-groups"></div></details>
+            <details class="sn-month" id="project-chart"><summary>전체 공정표</summary><div></div></details>
+            <div class="worklog-summary" aria-label="업무일지 요약">
+              <article><span class="tone-blue"><i data-lucide="clipboard-list"></i></span><div><small>전체 일정</small><strong data-worklog-stat="total">0건</strong></div></article>
+              <article><span class="tone-teal"><i data-lucide="calendar-days"></i></span><div><small>오늘 일정</small><strong data-worklog-stat="today">0건</strong></div></article>
+              <article><span class="tone-amber"><i data-lucide="calendar-check-2"></i></span><div><small>이번 달</small><strong data-worklog-stat="month">0건</strong></div></article>
+              <article><span class="tone-violet"><i data-lucide="camera"></i></span><div><small>사진 기록</small><strong data-worklog-stat="photos">0장</strong></div></article>
+            </div>
+
           </section>
 
           <section class="module-view" data-module-view="templates" aria-labelledby="templates-title">
@@ -560,8 +584,11 @@
           </div>
           <section id="skip-days" class="span-2" hidden style="padding:12px;background:#f0f7f7;border-radius:12px">
             <strong aria-live="polite"></strong>
-            <p style="font-size:14px;margin:8px 0">비가 오거나 쉬는 날을 체크하세요. 주말에 일하면 해당 날짜의 체크를 풀어주세요.</p>
-            <button type="button" class="secondary-button" data-weekends>토·일 모두 제외</button>
+            <p style="font-size:14px;margin:8px 0">체크한 날은 일정에서 빠집니다. 비 오는 날은 체크하고, 일하는 주말은 체크를 풀어주세요.</p>
+            <div class="sn-skip-tools">
+              <button type="button" class="secondary-button" data-weekends>토·일 제외</button>
+              <button type="button" class="secondary-button" data-holidays>공휴일 제외</button>
+            </div>
             <div data-days style="display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:6px;max-height:210px;overflow:auto;margin-top:8px"></div>
           </section>
           <input type="hidden" name="category" value="field" />

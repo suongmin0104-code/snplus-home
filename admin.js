@@ -536,7 +536,7 @@ function applyOverview(overview) {
 
   const today = new Date();
   document.querySelectorAll("[data-today-label]").forEach((element) => {
-    element.textContent = `${formatDate(today, { year: "numeric", month: "long", day: "numeric", weekday: "long" })} 업무 현황`;
+    element.textContent = `${formatDate(today, { year: "numeric", month: "long", day: "numeric", weekday: "long" })}`;
   });
 
   for (const [key, summary] of Object.entries(overview.summary ?? {})) {
@@ -618,7 +618,13 @@ function paintCosts(){
     const r=rows.find(x=>x.id===id);
     html+=line(label,r?.selected||0,r?.all||0);
   }
-  costBody.innerHTML=html+'</tbody></table><p>영수증에 입력한 금액 기준 · 현장 일정별 집계<br>금액 미입력 영수증은 선택 월 '+missing+'장, 전체 '+missingAll+'장입니다.</p>';
+  const monthlyActions='<div class="sn-expense-actions"><button type="button" data-cost-all>월별 영수증 보기</button>'+
+    (missing?'<button type="button" data-cost-missing>금액 미입력 '+missing+'장</button>':'')+'</div>';
+  costBody.innerHTML=html+'</tbody></table>'+monthlyActions+'<p>입력한 금액 기준입니다. 전체 기간 중 금액이 없는 영수증은 '+missingAll+'장입니다.</p>';
+  const showReceipts=missingOnly=>worklog.openMonthBills(month,missingOnly,new Map(sites.map(site=>[site.id,site.title])));
+  costBody.querySelector("[data-cost-all]").onclick=()=>showReceipts(false);
+  const pending=costBody.querySelector("[data-cost-missing]");
+  if(pending)pending.onclick=()=>showReceipts(true);
 }
 costMonth.onchange=paintCosts;
 let costPending=false,costLast=0;
@@ -680,7 +686,7 @@ function showModule(moduleName) {
   });
   closeMobileMenu();
   document.querySelector("#admin-main")?.focus({ preventScroll: true });
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: "instant" });
   if (requested === "dashboard") {scheduleCosts();refreshStorage();if(body.dataset.authState==="authenticated")worklog?.refreshLeave();}
   if (requested === "tasks") worklog?.activate();
   if (["estimate", "production", "inventory"].includes(requested)) operations?.activate(requested);
@@ -767,7 +773,7 @@ function openIntegrationDialog(key) {
 async function loadOverview({ notify = false } = {}) {
   const overview = await fetchJson("/api/admin/overview");
   applyOverview(overview);
-  if(state.currentModule==="dashboard") worklog?.refreshLeave();
+  if(state.currentModule==="dashboard") worklog?.refreshLeave(notify);
   if(body.dataset.authState==="authenticated"&&state.currentModule==="dashboard")await loadCosts(true);
   if (notify) showToast("업무 현황을 새로 확인했습니다.");
 }

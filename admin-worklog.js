@@ -82,7 +82,7 @@ function addDays(value, amount) {
   return dateKey(date);
 }
 
-// Display only. Keep holidays independent of work dates, staffing and overtime.
+// Holiday labels are informational until the user explicitly excludes dates.
 // Korean lunar dates converted with KoreanLunarCalendar (설날, 부처님오신날, 추석).
 const lunarDates = {
   2024:["02-10","05-15","09-17"], 2025:["01-29","05-05","10-06"],
@@ -210,6 +210,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   let orders=[],absences=[];
   const chart=document.querySelector("#project-chart");
   chart.addEventListener("toggle",()=>drawChart());
+  let chartRows=new Map(),chartMonth="";
   function drawChart(){
     const month=dateKey(state.visibleMonth).slice(0,7);
     const items=state.entries.filter(e=>matches(e)&&(projectFilter.value||inMonth(e,month)));
@@ -243,24 +244,42 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       b.append(info,bar);b.onclick=()=>{if(!spans(item,state.selectedDate))state.selectedDate=firstWork(item);state.visibleMonth=parseDate(state.selectedDate);state.visibleMonth.setDate(1);render();openForm(item)};
       box.append(b);
     }
+    chartRows=byId;chartMonth=month;
+    drawAlerts();
+  }
+  function drawAlerts(){
+    const byId=chartRows, month=chartMonth;
     const notices=document.querySelector("#field-alerts");notices.replaceChildren();
     function notify(message){const el=document.createElement("p");el.textContent=message;notices.append(el)}
+    if(leaveFailed)notify("휴가 현황을 새로 확인하지 못했습니다.");
+    const onLeave=absences.filter(x=>x.kind==="leave"&&x.day<=state.selectedDate&&x.end>=state.selectedDate);
+    const assignments=onLeave.length?entriesForSelectedDate():[];
+    for(const r of onLeave){
+      const review=absences.some(x=>x.kind==="review"&&x.parent===r.id);
+      const conflicts=assignments.filter(e=>roster(e,state.selectedDate).split(/[,、·;\s]+/).includes(r.name));
+      const row=document.createElement("p");
+      row.className="sn-away";
+      row.textContent=r.name+" · "+leaveType(r)+" ("+(review?"확인":"신청")+")";
+      notices.append(row);
+      if(conflicts.length)notify("배정 확인 · "+r.name+" · "+conflicts.map(e=>e.title).join(", "));
+    }
     const latestByOrder=new Map();
     for(const row of orders)if(row.parent&&!latestByOrder.has(row.parent))latestByOrder.set(row.parent,row);
-    const reviewed=new Set(absences.map(x=>x.parent));
+
     for(const r of orders.filter(x=>x.kind==="order")){
       const latest=latestByOrder.get(r.id);
       const linked=byId.get(r.entry);
       if(!latest||latest.kind!=="reply"||(!linked&&(projectFilter.value||filter.value||!inMonth({date:latest.day},month))))continue;
       notify([r.vendor,linked?.title,"입고 예정 "+latest.day,latest.day!==r.day?"요청일 "+r.day+"에서 변경 · 후속 일정 검토":""].filter(Boolean).join(" · "));
     }
-    for(const r of absences.filter(x=>x.kind==="leave"&&x.day<=state.selectedDate&&x.end>=state.selectedDate)){
-      const review=reviewed.has(r.id);
-      notify(r.name+" · "+state.selectedDate+" 휴무 "+(review?"확인":"신청")+" · "+r.reason);
-    }
   }
   const groupBox=document.querySelector("#sn-groups");
-  function renderClients(){
+  const clientPanel=document.querySelector("#sn-by-client");
+  clientPanel.addEventListener("toggle",()=>{if(clientPanel.open)renderClients()});
+  let optionSource=null;
+  function syncFilterOptions(){
+    if(optionSource===state.entries)return;
+    optionSource=state.entries;
     const selectedProject=projectFilter.value;
     projectFilter.replaceChildren(new Option("전체 프로젝트",""),...projectOptions());
     projectFilter.value=selectedProject;
@@ -270,10 +289,14 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     filter.value=clients.includes(previous)?previous:"";
     const suggestions=new Set(["현빈개발","삼신기업","미경산업",...clients.filter(n=>!["복수 거래처","거래처 미지정"].includes(n))]);
     document.querySelector("#sn-client-options").replaceChildren(...[...suggestions].map(n=>new Option(n,n)));
+  }
+  function renderClients(){
+    syncFilterOptions();
     const month=dateKey(state.visibleMonth).slice(0,7);
     const rows=state.entries.filter(e=>matches(e)&&inMonth(e,month));
-    document.querySelector("#sn-count").textContent=month.replace("-","년 ")+"월 현장 일정 "+rows.length+"건 · 거래처별 보기";
+    document.querySelector("#sn-count").textContent=Number(month.slice(5))+"월 거래처별 일정 · "+rows.length+"건";
     groupBox.replaceChildren();
+    if(!clientPanel.open)return;
     const grouped=new Map();
     for(const row of rows){
       const name=clientName(row);
@@ -294,7 +317,10 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       groupBox.append(block);
     }
   }
-  filter.addEventListener("change",()=>render());
+  filter.addEventListener("change",()=>{
+    if(projectFilter.value&&!state.entries.some(matches))projectFilter.value="";
+    render();
+  });
   function entriesForSelectedDate() {
     return state.entries
       .filter((entry) => matches(entry) && spans(entry,state.selectedDate))
@@ -323,32 +349,65 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
 
   function renderCalendar() {
-    const year = state.visibleMonth.getFullYear();
-    const month = state.visibleMonth.getMonth();
-    const first = new Date(year, month, 1);
-    const start = new Date(year, month, 1 - first.getDay());
-    const today = todayKey();
-    renderClients();drawChart();
-    const gridStart=dateKey(start),gridEnd=addDays(gridStart,41);
-    const shown=state.entries.filter(e=>e.date<=gridEnd&&(e.endDate||e.date)>=gridStart&&matches(e));
-
-    monthLabel.textContent = `${year}년 ${month + 1}월`;
-    calendar.innerHTML = Array.from({ length: 42 }, (_, index) => {
-      const date = new Date(start);
-      date.setDate(start.getDate() + index);
-      const key = dateKey(date);
-      const entries = shown.filter(e=>spans(e,key));
-      const holiday = holidayName(key);
-      const holidayTag = holiday ? `<span style="width:100%;white-space:normal;overflow-wrap:anywhere;text-wrap:balance;text-align:center;font-size:11px;line-height:1.25;font-weight:800;color:#bc2438">${holiday}</span>` : "";
-      const classes = ["worklog-calendar-day"];
-      if (date.getMonth() !== month) classes.push("is-outside");
-      if (key === state.selectedDate) classes.push("is-selected");
-      if (key === today) classes.push("is-today");
-      const eventMarkup = entries.slice(0, 3).map((entry) => `<span>${escapeHtml(entry.title)}</span>`).join("");
-      const more = entries.length > 3 ? `<small class="worklog-more-count">+${entries.length - 3}</small>` : "";
-      const label = `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일${holiday ? " "+holiday : ""}, 일정 ${entries.length}건`;
-      return `<button class="${classes.join(" ")}" type="button" data-worklog-date="${key}" role="gridcell" aria-label="${label}"><span class="worklog-day-number"${holiday ? (key===today ? ' style="background:#bc2438;color:white"' : ' style="color:#bc2438"') : ""}>${date.getDate()}</span>${holidayTag}<span class="worklog-day-events">${eventMarkup}</span>${more}</button>`;
+    calendar.setAttribute("aria-busy",String(!state.loaded&&state.loading));
+    const year=state.visibleMonth.getFullYear(), month=state.visibleMonth.getMonth();
+    const offset=new Date(year,month,1).getDay();
+    const start=new Date(year,month,1-offset);
+    const size=Math.ceil((offset+new Date(year,month+1,0).getDate())/7)*7;
+    const today=todayKey(), gridStart=dateKey(start), gridEnd=addDays(gridStart,size-1);
+    renderClients();
+    drawChart();
+    const days=Array.from({length:size},(_,i)=>({key:addDays(gridStart,i),titles:[],total:0}));
+    // Only walk the visible part of a schedule. Avoid scanning all records per cell.
+    const epoch=Date.parse(gridStart);
+    for (const e of state.entries) {
+      const end=e.endDate||e.date;
+      if(e.date>gridEnd||end<gridStart||!matches(e))continue;
+      const from=Math.max(0,(Date.parse(e.date)-epoch)/86400000);
+      const to=Math.min(size-1,(Date.parse(end)-epoch)/86400000);
+      const skip=e.excludedDates?.length ? new Set(e.excludedDates) : null;
+      for(let i=from;i<=to;i++){
+        const day=days[i];
+        if(skip?.has(day.key))continue;
+        day.total++;
+        if(day.titles.length<3)day.titles.push(e.title);
+      }
+    }
+    monthLabel.textContent=`${year}년 ${month+1}월`;
+    calendar.innerHTML=days.map(({key,titles,total})=>{
+      const date=parseDate(key), holiday=holidayName(key), selected=key===state.selectedDate;
+      const classes=["worklog-calendar-day"];
+      if (date.getMonth()!==month) classes.push("is-outside");
+      if (selected) classes.push("is-selected");
+      if (key===today) classes.push("is-today");
+      if (holiday) classes.push("is-holiday");
+      const label=`${date.getFullYear()}년 ${date.getMonth()+1}월 ${date.getDate()}일${holiday?" "+holiday:""}, 일정 ${total}건`;
+      const events=titles.map(title=>`<span>${escapeHtml(title)}</span>`).join("");
+      return `<button class="${classes.join(" ")}" type="button" data-worklog-date="${key}" role="gridcell"
+        aria-selected="${selected}" ${key===today?'aria-current="date"':""} aria-label="${label}">
+        <span class="worklog-day-number">${date.getDate()}</span>
+        ${holiday?`<span class="sn-holiday">${holiday}</span>`:""}
+        <span class="sn-indicators">${total?`<span class="sn-day-count">${total}건</span>`:""}</span>
+        ${events?`<span class="worklog-day-events">${events}</span>`:""}
+        ${total>3?`<small class="worklog-more-count">+${total-3}</small>`:""}
+      </button>`;
     }).join("");
+    markLeaveDays();
+  }
+
+  function markLeaveDays(){
+    const cells=calendar.querySelectorAll("[data-worklog-date]");
+    if(!cells.length)return;
+    const start=cells[0].dataset.worklogDate, end=cells[cells.length-1].dataset.worklogDate;
+    const rows=absences.filter(r=>r.kind==="leave"&&r.day<=end&&r.end>=start);
+    for(const cell of cells){
+      const key=cell.dataset.worklogDate;
+      const away=rows.some(r=>r.day<=key&&r.end>=key);
+      if(cell.classList.contains("has-leave")===away)continue;
+      cell.classList.toggle("has-leave",away);
+      const base=cell.getAttribute("aria-label").replace(/, 휴가·부재 있음$/,"");
+      cell.setAttribute("aria-label",base+(away?", 휴가·부재 있음":""));
+    }
   }
 
   function entryMarkup(entry) {
@@ -362,7 +421,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const workers = dayRoster ? `<span><i data-lucide="users"></i>${escapeHtml(dayRoster)}</span>` : "";
 
     return `<article class="worklog-entry-card">
-      <div><h3>${escapeHtml(entry.title)}</h3><small>${escapeHtml([entry.projectName,entry.phase,entry.progress].filter(Boolean).join(" · "))}</small></div>
+      <div class="sn-entry-heading"><h3>${escapeHtml(entry.title)}</h3><small>${escapeHtml([entry.projectName,entry.phase,entry.progress].filter(Boolean).join(" · "))}</small></div>
       <button class="icon-button" type="button" data-worklog-edit="${entry.id}" aria-label="일정 수정" title="수정"><i data-lucide="pencil"></i></button>
       <div class="worklog-entry-meta"><span><i data-lucide="clipboard-list"></i>${escapeHtml(clientName(entry))}${entry.prime?" · 원청 "+escapeHtml(entry.prime):""}${entry.endDate&&entry.endDate!==entry.date?" · "+escapeHtml(entry.date+" ~ "+entry.endDate):""}</span>${site}${workers}${photoCount}<button type="button" data-worklog-ics="${entry.id}">캘린더 추가</button></div>
       ${photos ? `<div class="worklog-entry-photos">${photos}</div>` : ""}
@@ -420,7 +479,10 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const date = parseDate(state.selectedDate);
     selectedLabel.textContent = new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" }).format(date);
     const holiday = holidayName(state.selectedDate);
+    selectedLabel.classList.toggle("sn-red-date",!!holiday||date.getDay()===0);
     if (holiday) selectedLabel.textContent += " · " + holiday;
+    list.scrollTop=0;
+    if(!state.loaded)return;
     const entries = entriesForSelectedDate();
     list.innerHTML = entries.length
       ? entries.map(entryMarkup).join("")
@@ -446,7 +508,11 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     state.loading = true;
     monthCache=null;
     ++countRequest;
-    if(!state.loaded)setLoading();
+    if(!state.loaded){
+      setLoading();
+      renderCalendar();
+      renderAgenda();
+    }
 
     try {
       if (state.preview) {
@@ -464,10 +530,11 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       renderCalendar();
       renderAgenda();
       updateStats(payload.summary);
-      for(const area of ["order","leave"])fetchJson("/api/admin/worklog?field="+area).then(result=>{
+      refreshLeave(notify);
+      fetchJson("/api/admin/worklog?field=order").then(result=>{
         if(requestId!==state.loadRequest)return;
-        if(area==="order")orders=result.records||[];else absences=result.records||[];
-        drawChart();
+        orders=result.records||[];
+        drawAlerts();
       }).catch(()=>{});
       if (notify) showToast("업무일지를 새로 확인했습니다.");
     } catch (error) {
@@ -476,7 +543,10 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       if (state.loaded) { showToast("새로고침 실패 · 이전 일정을 표시합니다.");return; }
       list.innerHTML = `<div class="worklog-error"><strong>업무일지를 불러오지 못했습니다.</strong><span>${escapeHtml(error.message || "잠시 후 다시 확인해 주세요.")}</span><button class="secondary-button compact-button" type="button" data-worklog-retry>다시 시도</button></div>`;
     } finally {
-      if (requestId === state.loadRequest) state.loading = false;
+      if (requestId === state.loadRequest) {
+        state.loading=false;
+        calendar.setAttribute("aria-busy","false");
+      }
     }
   }
 
@@ -690,9 +760,12 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       state.visibleMonth = new Date(selected.getFullYear(), selected.getMonth(), 1);
       renderCalendar();
     } else {
-      calendar.querySelector(".is-selected")?.classList.remove("is-selected");
+      const previous=calendar.querySelector(".is-selected");
+      previous?.classList.remove("is-selected");
+      previous?.setAttribute("aria-selected","false");
       button.classList.add("is-selected");
-      drawChart();
+      button.setAttribute("aria-selected","true");
+      if(chart.open)drawChart();else drawAlerts();
     }
     renderAgenda();
   });
@@ -701,32 +774,50 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   const esc=escapeHtml;
   const fieldUrl=(area,entry="")=>"/api/admin/worklog?field="+area+"&entry="+encodeURIComponent(entry);
   const board=document.querySelector("#sn-leave-list");
-  let boardVersion=0;
+  let boardVersion=0,boardRequest=null,boardUpdated=0,leaveFailed=false;
+  const visibleLeave=new Set(["월차","연차","오전 반차","오후 반차","회사 휴가","지각","조퇴"]);
+  const leaveType=r=>visibleLeave.has(r.reason)?r.reason:"휴무";
   function paintLeave(records){
     const today=todayKey();
     const checked=new Set(records.filter(r=>r.kind==="review").map(r=>r.parent));
     const active=records.filter(r=>r.kind==="leave"&&r.end>=today).sort((a,b)=>a.day.localeCompare(b.day));
-    const fmt=d=>d.slice(0,4)===today.slice(0,4)?d.slice(5).replace("-","/"):d.replaceAll("-","/");
+    const fmt=d=>(d.slice(0,4)===today.slice(0,4)?d.slice(5):d).replaceAll("-","/")+" ("+"일월화수목금토"[parseDate(d).getDay()]+")";
     function group(title,items){
       const rows=items.map(r=>{
-        const reason=["월차","연차","오전 반차","오후 반차","회사 휴가","지각","조퇴"].includes(r.reason)?r.reason:"휴무";
         const range=fmt(r.day)+(r.end!==r.day?" ~ "+fmt(r.end):"");
-        return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid #e2ecec"><strong>${esc(r.name)}</strong><span>${reason}</span><span style="margin-left:auto">${esc(range)}</span><small style="color:#546669">${checked.has(r.id)?"확인됨":"신청"}</small></div>`;
-      }).join("");
-      return `<h3 style="font-size:15px;color:#096455;margin:14px 0 6px">${title} · ${items.length}건</h3>`+(rows||'<span style="color:#576c71">등록된 일정이 없습니다.</span>');
+        return `<div class="sn-leave-row"><div><strong>${esc(r.name)}</strong> <span>${leaveType(r)}</span><small>${esc(range)}</small></div>
+          ${checked.has(r.id)?'<b class="confirmed">확인됨</b>':'<b>신청</b>'}</div>`;
+      });
+      const extra=rows.length>3?`<details><summary>${rows.length-3}건 더 보기</summary>${rows.slice(3).join("")}</details>`:"";
+      return `<section><h3>${title} <span>${items.length}건</span></h3>${rows.slice(0,3).join("")||'<p>등록된 일정이 없습니다.</p>'}${extra}</section>`;
     }
     board.innerHTML=group("오늘",active.filter(r=>r.day<=today))+group("예정",active.filter(r=>r.day>today));
   }
-  async function refreshLeave(){
-    if(state.preview||!board)return;
-    const version=++boardVersion;
-    try{
-      const data=await fetchJson(fieldUrl("leave"));
-      if(version===boardVersion)paintLeave(data.records);
-    }catch{
-      if(version===boardVersion)board.textContent="휴가 현황을 불러오지 못했습니다. 새로고침해 주세요.";
-    }
+  function applyLeave(records){
+    boardUpdated=Date.now();leaveFailed=false;
+    absences=records;
+    paintLeave(records);
+    if(state.loaded||state.loading){markLeaveDays();drawAlerts();}
   }
+  function refreshLeave(force=false){
+    if(state.preview||!board)return;
+    if(boardRequest)return boardRequest;
+    if(!force&&!leaveFailed&&boardUpdated&&Date.now()-boardUpdated<30000)return;
+    const version=++boardVersion;
+    boardRequest=fetchJson(fieldUrl("leave")).then(data=>{
+      if(version===boardVersion)applyLeave(data.records);
+    }).catch(()=>{
+      if(version!==boardVersion)return;
+      leaveFailed=true;
+      board.textContent="휴가 현황을 불러오지 못했습니다. 새로고침해 주세요.";
+      if(state.loaded)drawAlerts();
+    }).finally(()=>{if(version===boardVersion)boardRequest=null;});
+    return boardRequest;
+  }
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden||document.body.dataset.authState!=="authenticated"||state.preview)return;
+    if(document.querySelector('[data-module-view="dashboard"].is-active,[data-module-view="tasks"].is-active'))refreshLeave();
+  });
   let working=false,screen=0;
   function validFiles(files){
     if(files.length>50)throw Error("한 번에 최대 50장입니다.");
@@ -874,8 +965,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(button){const img=button.querySelector("img");showPhoto(img.src,button.dataset.viewPhoto||"현장사진",null,img.alt)}
   });
   function gallery(items){
-    return '<div class="sn-shots">'+items.map(({src,name,download,author},i)=>
-      '<div style="min-width:0"><button type="button" data-view-photo style="display:block;padding:0;width:100%;overflow:hidden;border:1px solid #c3d9d8;background:#edf5f5;color:#096559;border-radius:12px"><img decoding="async" loading="'+(i<2?'eager':'lazy')+'" style="display:block;width:100%;height:168px;object-fit:contain" src="'+esc(src)+'" alt="'+esc(name||"현장사진")+'"><span style="display:block;padding:9px">'+(author?esc(author)+' · ':'')+'눌러서 확대</span></button><a style="display:block;text-align:center;padding:10px;color:#246079" href="'+esc(download)+'" download>휴대폰에 원본 저장</a></div>'
+    return '<div class="sn-shots">'+items.map(({src,name,download,author,record},i)=>
+      '<div style="min-width:0"><button type="button" data-view-photo data-shot-record="'+esc(record||"")+'" style="display:block;padding:0;width:100%;overflow:hidden;border:1px solid #c3d9d8;background:#edf5f5;color:#096559;border-radius:12px"><img decoding="async" loading="'+(i<2?'eager':'lazy')+'" style="display:block;width:100%;height:168px;object-fit:contain" src="'+esc(src)+'" alt="'+esc(name||"현장사진")+'"><span style="display:block;padding:9px">'+(author?esc(author)+' · ':'')+'눌러서 확대</span></button><a style="display:block;text-align:center;padding:10px;color:#246079" href="'+esc(download)+'" download>휴대폰에 원본 저장</a></div>'
     ).join("")+'</div>';
   }
   const recentImages=new Map();
@@ -919,7 +1010,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       if(!children.has(row.parent))children.set(row.parent,[]);
       children.get(row.parent).push(row);
     }
-    if(order||inbound)orders=records;if(leave){absences=records;boardVersion++;paintLeave(records);}if(order||leave||inbound)drawChart();
+    if(order||inbound){orders=records;drawAlerts();}
+    if(leave){boardVersion++;boardRequest=null;applyLeave(records);}
     const relevant=daily?records.filter(r=>r.day===day):records;
     const people=[...new Map(relevant.filter(r=>r.kind==="work").map(r=>[r.actor,r.name])).values()];
     const check=relevant.find(r=>r.kind==="crew");
@@ -997,17 +1089,20 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(daily){
       const shots=relevant.flatMap(r=>(r.photos||[]).filter(f=>f.type!=="application/pdf").map(f=>{
         const src=url+"&record="+r.id+"&file="+f.id;
-        return {src:recentImages.get(f.id)||src+"&preview=1",name:f.name,author:r.name,download:src+"&download=1"};
+        return {record:r.id,src:recentImages.get(f.id)||src+"&preview=1",name:f.name,author:r.name,download:src+"&download=1"};
       }));
       const old=(task.photos||[]).map(f=>({src:photoUrl(f),name:f.name,download:photoUrl(f)}));
       const pictures=(shots.length?'<h4>'+esc(day)+' 현장사진 '+shots.length+'장</h4>'+gallery(shots):"")+
         (old.length?'<h4>일정 공통 사진 '+old.length+'장</h4>'+gallery(old):"");
-      if(pictures)html=html.replace("</h3>",()=>"</h3>"+pictures);
+      if(pictures)html=html.replace("</h3>",()=>'</h3><details class="sn-gallery" open><summary>사진 보기 · '+(shots.length+old.length)+'장</summary>'+pictures+'</details>');
     }
     body.innerHTML=html;
     body.querySelectorAll("[data-record-view]").forEach(b=>b.onclick=()=>{
-      const img=[...body.querySelectorAll("[data-view-photo] img")].find(i=>i.src.includes("&record="+b.dataset.recordView+"&"));
-      if(img)img.closest("button").scrollIntoView({block:"center"});
+      const shot=[...body.querySelectorAll("[data-shot-record]")].find(el=>el.dataset.shotRecord===b.dataset.recordView);
+      if(shot){
+        shot.closest("details").open=true;
+        shot.scrollIntoView({block:"center"});
+      }
     });
     body.querySelectorAll("[data-view-photo] img").forEach(img=>{
       const failed=()=>{img.nextElementSibling.textContent="미리보기 불가 · 원본 받기 이용"};
@@ -1138,7 +1233,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const value=key==="초기화"?"":key==="지우기"?old.slice(0,-1):(old+key).replace(/^0+(?=\d)/,"");
     if(value.length<=10)setMoney(value);
   };
-  const billName=id=>id==="outing"?"외근·기타 카드 영수증":id==="factory"?"공장 카드 영수증":state.entries.find(e=>e.id===id)?.title||"기존 일정 "+id.slice(-6);
+  const billName=id=>id==="outing"?"외근·기타 카드 영수증":id==="factory"?"공장 카드 영수증":current?.titles?.get(id)||state.entries.find(e=>e.id===id)?.title||"기존 일정 "+id.slice(-6);
   async function cumulative(){
     const target=current,box=billEl("summary"),seq=++target.seq;
     box.hidden=!target.entryId;
@@ -1216,7 +1311,21 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const missing=rows.filter(x=>!x.amount).length;
     total.textContent=(current.entryId?"선택일":current.month+" 전체")+" · "+won(sum)+" ("+rows.length+"장"+(missing?", 금액 미입력 "+missing+"장":"")+")";
     box.append(total);
-    if(!current.entryId){
+    if(!current.entryId&&(missing||current.missingOnly)){
+      const toggle=document.createElement("button");
+      toggle.type="button";
+      toggle.className="sn-bill-btn";
+      toggle.setAttribute("aria-pressed",String(!!current.missingOnly));
+      toggle.textContent=current.missingOnly?"전체 영수증 보기":"금액 미입력 "+missing+"장만 보기";
+      toggle.onclick=()=>{current.missingOnly=!current.missingOnly;drawBills();bills.scrollTop=0};
+      box.append(toggle);
+      if(current.missingOnly){
+        const note=document.createElement("p");
+        note.textContent=missing?"등록자와 계정 관리자가 금액을 입력할 수 있습니다.":"이번 달 영수증은 금액을 모두 입력했습니다.";
+        box.append(note);
+      }
+    }
+    if(!current.entryId&&!current.missingOnly){
       const groups=new Map();
       for(const r of rows)groups.set(r.entry,(groups.get(r.entry)||0)+r.amount);
       const factory=groups.get("factory")||0;
@@ -1233,7 +1342,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         line(billName(id)+(task?" · "+task.date:""),n);
       }
     }
-    for(const r of rows.sort((a,b)=>b.date.localeCompare(a.date)||a.author.localeCompare(b.author,"ko"))){
+    const visible=current.missingOnly?rows.filter(r=>!r.amount):rows;
+    for(const r of visible.sort((a,b)=>b.date.localeCompare(a.date)||a.author.localeCompare(b.author,"ko"))){
       const link=document.createElement("a");
       link.href=receiptApi+"&key="+encodeURIComponent(r.key);
       link.onclick=e=>{e.preventDefault();showPhoto(image.src,"영수증",r,r.key)};
@@ -1254,22 +1364,30 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
   const outingBill={id:"outing",title:"외근·기타 카드 영수증"};
   const factoryBill={id:"factory",title:"공장 카드 영수증"};
+  document.querySelectorAll("[data-card-expense]").forEach(button=>{
+    button.onclick=()=>openBills(button.dataset.cardExpense==="factory"?factoryBill:outingBill,todayKey());
+  });
   billEl("factory").onclick=()=>openBills(factoryBill,todayKey());
   billEl("date").onchange=event=>{
     const input=event.target;
     if(busy||!input.value||!input.validity.valid||input.value.length!==10){input.value=current.day;return;}
     if(input.value!==current.day)openBills(current.entryId==="outing"?outingBill:factoryBill,input.value);
   };
-  async function openBills(entry,cardDate){
+  function openMonthBills(month,missingOnly=false,titles){
+    return openBills(null,null,{month,missingOnly,titles});
+  }
+  async function openBills(entry,cardDate,options={}){
     if(state.preview)return showToast("로그인 후 영수증을 등록할 수 있습니다.");
     const token=++epoch;
     const standalone=entry===factoryBill||entry===outingBill;
     if(!standalone||!bills.open)clearBill();
     billEl("datewrap").hidden=!standalone;
     if(standalone)billEl("date").value=cardDate;
-    const day=standalone?cardDate:state.selectedDate,month=dateKey(state.visibleMonth).slice(0,7);
+    const day=standalone?cardDate:state.selectedDate,month=options.month||dateKey(state.visibleMonth).slice(0,7);
     const url=receiptApi+(entry?"&day="+day+"&entryId="+encodeURIComponent(entry.id):"&month="+month);
-    current={url,rows:[],entryId:entry?.id,day,month,seq:0};cumulative();
+    current={url,rows:[],entryId:entry?.id,day,month,seq:0,titles:options.titles,missingOnly:!!options.missingOnly};
+    bills.scrollTop=0;
+    cumulative();
     billEl("title").textContent=standalone?entry.title:entry?"영수증 등록":month+" 영수증";
     billEl("info").textContent=entry?day+" · "+entry.title+" · 로그인한 전 직원이 영수증을 볼 수 있습니다.":"사진을 누르면 크게 볼 수 있습니다.";
     billEl("new").hidden=!entry;
@@ -1406,6 +1524,10 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     includeEnd.hidden=!excluded||invalid;
     endNote.classList.toggle("warn",invalid||excluded);
     endNote.textContent=invalid?"종료일은 시작일과 같거나 늦어야 합니다.":a===b?"하루 일정 · "+a:"종료일 "+b+(excluded?" · 작업 제외일이라 달력에 표시되지 않습니다.":" · 작업일 포함");
+    if(!invalid){
+      const name=holidayName(b);
+      if(name)endNote.textContent+=" · "+name;
+    }
   }
   includeEnd.onclick=()=>{choices.set(endField.value,false);drawDays()};
   form.querySelectorAll("[data-end-shift]").forEach(button=>button.onclick=()=>{
@@ -1434,16 +1556,32 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     for(const d of days){
       if(!choices.has(d))choices.set(d,weekend(d));
       const label=document.createElement("label"),box=document.createElement("input");
-      label.style.cssText="display:flex;align-items:center;gap:5px;min-height:44px;padding:5px;border-radius:8px;font-size:14px;cursor:pointer";
-      box.type="checkbox";box.style.cssText="width:20px;height:20px;margin:0;accent-color:#b04827";
+      const name=holidayName(d);
+      label.className="sn-skip-date";
+      const caption=document.createElement("span");
+      caption.textContent=d.slice(5).replace("-","/")+" ("+"일월화수목금토"[new Date(d).getUTCDay()]+")";
+      if(name||parseDate(d).getDay()===0)caption.className="sn-red-date";
+      if(name){
+        const holiday=document.createElement("small");
+        holiday.textContent=name;
+        caption.append(holiday);
+      }
+      box.type="checkbox";
       box.setAttribute("aria-label",d+" 제외");
-      label.append(box,d.slice(5).replace("-","/")+" ("+"일월화수목금토"[new Date(d).getUTCDay()]+")");
-      const update=()=>{box.checked=choices.get(d);label.style.background=box.checked?"#ffe7dc":"white";label.style.color=box.checked?"#933819":"#104641"};
+      label.append(box,caption);
+      const update=()=>{box.checked=choices.get(d);label.classList.toggle("is-skipped",box.checked)};
       update();paint.push(update);
       box.onchange=()=>{choices.set(d,box.checked);update();count()};
       grid.append(label);
     }
-    skipBox.querySelector("[data-weekends]").onclick=()=>{days.forEach(d=>{if(weekend(d))choices.set(d,true)});paint.forEach(fn=>fn());count()};
+    function omitWhen(test){
+      days.forEach(d=>{if(test(d))choices.set(d,true)});
+      paint.forEach(fn=>fn());count();
+    }
+    skipBox.querySelector("[data-weekends]").onclick=()=>omitWhen(weekend);
+    const holidays=skipBox.querySelector("[data-holidays]");
+    holidays.disabled=!days.some(holidayName);
+    holidays.onclick=()=>omitWhen(holidayName);
     count();
   }
   startField.onchange=()=>{
@@ -1451,7 +1589,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(!endField.value||endField.value===previous||endField.value<startField.value)endField.value=startField.value;
     endField.min=startField.value;drawDays();
   };
-  endField.oninput=endField.onchange=drawDays;
+  endField.onchange=drawDays;
   photoInput.closest(".worklog-photo-field")?.insertAdjacentHTML("afterbegin",phoneOption);
   for(const picker of [photoInput,document.querySelector("#sn-album")]) picker.addEventListener("change",()=>{
     try{
@@ -1535,9 +1673,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   return {
     async activate() {
       if (!state.loaded) await reload();
-      else refreshBillTotals();
+      else {refreshBillTotals();refreshLeave();}
     },
-    reload,refreshLeave,
+    reload,refreshLeave,openMonthBills,
     enablePreview() {
       state.preview = true;
       state.loaded = false;
@@ -1548,11 +1686,12 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       for(const href of recentImages.values())URL.revokeObjectURL(href);
       recentImages.clear();
       state.entries = [];
+      list.replaceChildren();
       state.formPhotos=[];
       photoGrid.replaceChildren();
       state.loaded = false;
       monthCache=null;
-      boardVersion++;board.replaceChildren();
+      boardVersion++;boardRequest=null;boardUpdated=0;leaveFailed=false;board.replaceChildren();
       orders=[];absences=[];projectFilter.value="";filter.value="";render();
       clearPendingPhotos();
       if (dialog.open) dialog.close();
