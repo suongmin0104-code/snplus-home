@@ -1,4 +1,5 @@
 import {recycle} from "../../lib/sn-vault.js";
+import { worklogLinks } from "../../lib/worklog-links.js";
 import {listedRecord, mapLimited} from "../../lib/portal-records.js";
 import {heicPreview} from "../../lib/heic-preview.js";
 import { createHmac, randomUUID } from "node:crypto";
@@ -133,13 +134,22 @@ async function receipts(req,res,auth) {
     return Readable.fromWeb(file.stream).pipe(res);
   }
   if(req.method==="GET"){
+    // Group only the logical worklog ID. The original key is needed for
+    // downloads, permission checks and separately entered receipt values.
+    const links=await worklogLinks();
+    const parseReceipt=key=>{
+      const m=receiptPattern.exec(key);
+      if(m)m[2]=links.canonical(m[2]);
+      return m;
+    };
+    const siteId=links.canonical(entry);
     if(q.dashboard==="1"){
       const rows=[];
       let cursor;
       do{
         const page=await list({prefix:receiptRoot,cursor,limit:1000});
         for(const file of page.blobs){
-          const key=file.pathname.slice(receiptRoot.length),m=receiptPattern.exec(key);
+          const key=file.pathname.slice(receiptRoot.length),m=parseReceipt(key);
           if(canRead(m))rows.push({key,month:m[1].slice(0,7),entry:m[2],amount:Number(m[5])});
         }
         cursor=page.hasMore?page.cursor:undefined;
@@ -170,8 +180,8 @@ async function receipts(req,res,auth) {
       do{
         const page=await list({prefix:receiptRoot,cursor,limit:1000});
         for(const file of page.blobs){
-          const m=receiptPattern.exec(file.pathname.slice(receiptRoot.length));
-          if(!canRead(m)||m[2]!==entry)continue;
+          const m=parseReceipt(file.pathname.slice(receiptRoot.length));
+          if(!canRead(m)||m[2]!==siteId)continue;
           count++;total+=Number(m[5]);if(!Number(m[5]))blanks.push({key:file.pathname.slice(receiptRoot.length),amount:0});
         }
         cursor=page.hasMore?page.cursor:undefined;
@@ -188,7 +198,7 @@ async function receipts(req,res,auth) {
       do{
         const page=await list({prefix:receiptRoot+month+"-",cursor,limit:1000});
         for(const file of page.blobs){
-          const m=receiptPattern.exec(file.pathname.slice(receiptRoot.length));
+          const m=parseReceipt(file.pathname.slice(receiptRoot.length));
           if(!canRead(m)||!m[1].startsWith(month+"-"))continue;
           const counts=days[m[1]]??=Object.create(null);
           counts[m[2]]=(counts[m[2]]||0)+1;
@@ -204,7 +214,7 @@ async function receipts(req,res,auth) {
       do{
         const page=await list({prefix:receiptRoot+day+"/",cursor,limit:500});
         for(const file of page.blobs){
-          const match=receiptPattern.exec(file.pathname.slice(receiptRoot.length));
+          const match=parseReceipt(file.pathname.slice(receiptRoot.length));
           if(canRead(match)&&match[1]===day)counts[match[2]]=(counts[match[2]]||0)+1;
         }
         cursor=page.hasMore?page.cursor:undefined;
@@ -213,14 +223,15 @@ async function receipts(req,res,auth) {
     }
     const month=String(q.month||"");
     if(!/^\d{4}-\d\d$/.test(month) && !(/^\d{4}-\d\d-\d\d$/.test(day)&&(standalone||isWorklogId(entry))))return fail("날짜를 확인하세요.");
-    const prefix=receiptRoot+(month&&/^\d{4}-\d\d$/.test(month)?month+"-":day+"/"+entry+"/");
+    const byMonth=/^\d{4}-\d\d$/.test(month);
+    const prefix=receiptRoot+(byMonth?month+"-":day+"/"+(links.joined.has(siteId)?"":entry+"/"));
     let cursor;const rows=[];
     do{
       const page=await list({prefix,cursor,limit:500});
       for(const file of page.blobs){
         const key=file.pathname.slice(receiptRoot.length);
-        const m=receiptPattern.exec(key);
-        if(canRead(m))rows.push({key,canFill:canFill(m),date:m[1],entry:m[2],author:Buffer.from(m[4],"base64url").toString(),amount:Number(m[5]),time:file.uploadedAt});
+        const m=parseReceipt(key);
+        if(canRead(m)&&(byMonth||m[2]===siteId))rows.push({key,canFill:canFill(m),date:m[1],entry:m[2],author:Buffer.from(m[4],"base64url").toString(),amount:Number(m[5]),time:file.uploadedAt});
       }
       cursor=page.hasMore?page.cursor:undefined;
     }while(cursor);
