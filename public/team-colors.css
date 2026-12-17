@@ -1,0 +1,19 @@
+/* Shared by both calendars. Always pair team colors with a name. */
+[data-team-color="red"] {
+  --team-accent:#dc3141;
+  --team-tint:#ffebed;
+  --team-ink:#9d182b;
+  --team-on-accent:#fff;
+}
+[data-team-color="yellow"] {
+  --team-accent:#ffcb1f;
+  --team-tint:#fff5be;
+  --team-ink:#674700;
+  --team-on-accent:#382800;
+}
+[data-team-color="blue"] {
+  --team-accent:#2164d5;
+  --team-tint:#e6f0ff;
+  --team-ink:#16499e;
+  --team-on-accent:#fff;
+}

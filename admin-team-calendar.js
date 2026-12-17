@@ -1,6 +1,7 @@
 export function setupTeamCalendar(fetchJson,update,onUnauthorized){
   const root=document.querySelector("#team-schedules");
   const picker=root.querySelector(".team-picker"),panel=root.closest("[data-module-view]");
+  const legend=panel.querySelector(".sn-team-key");
   const select=root.querySelector("select"),status=root.querySelector("output");
   const manage=root.querySelector("details"),form=root.querySelector("form"),list=root.querySelector(".team-list");
   const url="/api/admin/worklog?calendar=staff";
@@ -12,18 +13,33 @@ export function setupTeamCalendar(fetchJson,update,onUnauthorized){
     const title=dedicated?"시공팀 일정":"현장 일정";
     document.getElementById("tasks-title").textContent=title;
     document.getElementById("calendar-kind").textContent=title;
+    showChoice();
   }
   function showChoice(){
     for(const button of picker.children)button.setAttribute("aria-pressed",String(chosen===button.dataset.team));
+    const filter=dedicated?chosen:select.value;
+    for(const label of legend.children)label.hidden=!!filter&&filter!=="external"&&filter!==label.dataset.team;
+    const color=select.selectedOptions[0]?.dataset.teamColor;
+    if(color)select.dataset.teamColor=color;
+    else delete select.dataset.teamColor;
   }
   function drawPicker(teams){
     if(!teams.some(team=>team.id===chosen))chosen="";
     picker.replaceChildren();
+    legend.replaceChildren();
     for(const team of [{id:"",name:"전체"},...teams]){
       const tab=document.createElement("button");
       tab.type="button";
       tab.dataset.team=team.id;
       tab.textContent=team.name;
+      if(team.color){
+        tab.dataset.teamColor=team.color;
+        const label=document.createElement("span");
+        label.dataset.team=team.id;
+        label.dataset.teamColor=team.color;
+        label.textContent=team.name;
+        legend.append(label);
+      }
       tab.onclick=()=>{chosen=team.id;showChoice();update()};
       picker.append(tab);
     }
@@ -56,11 +72,17 @@ export function setupTeamCalendar(fetchJson,update,onUnauthorized){
   form.onsubmit=e=>{e.preventDefault();change({action:"create",name:form.elements.teamName.value.trim()})};
   function display(data){
     const current=select.value;
-    data.teams.sort((a,b)=>a.name.localeCompare(b.name,"ko"));
-    drawPicker(data.teams);
+    const colors=["red","yellow","blue"];
+    data.teams.sort((a,b)=>colors.indexOf(a.color)-colors.indexOf(b.color)||a.name.localeCompare(b.name,"ko"));
+    const order=new Map(data.teams.map((t,index)=>[t.id,index]));
     select.replaceChildren(new Option("회사 + 전체 시공팀",""),new Option("회사 일정만","company"),
-      new Option("외부 시공팀만","external"),...data.teams.map(t=>new Option(t.name,t.id)));
+      new Option("외부 시공팀만","external"),...data.teams.map(t=>{
+        const option=new Option(t.name,t.id);
+        if(t.color)option.dataset.teamColor=t.color;
+        return option;
+      }));
     select.value=current;if(select.selectedIndex<0)select.value="";
+    drawPicker(data.teams);
     manage.hidden=!data.manage;list.replaceChildren();
     if(data.manage&&data.teams.some(t=>t.active&&!t.configured)){
       const box=document.createElement("textarea");box.placeholder="초기 설정용 공개키 목록";
@@ -80,6 +102,7 @@ export function setupTeamCalendar(fetchJson,update,onUnauthorized){
     }
     if(data.manage)for(const team of data.teams){
       const line=document.createElement("div"),name=document.createElement("strong");
+      if(team.color)name.dataset.teamColor=team.color;
       name.textContent=team.name+(team.active?"":" · 차단됨");line.append(name);
       const act=action=>()=>change({id:team.id,action});
       if(team.active){
@@ -102,7 +125,8 @@ export function setupTeamCalendar(fetchJson,update,onUnauthorized){
       if(team.active)button(line,"차단",act("disable"));
       list.append(line);
     }
-    rows=data.entries.map(e=>({...e,title:e.teamName+" · "+e.title}));
+    rows=data.entries.map(e=>({...e,teamOrder:order.get(e.team),title:e.teamName+" · "+e.title}))
+      .sort((a,b)=>a.teamOrder-b.teamOrder);
     update();
   }
   async function load(){
@@ -124,6 +148,7 @@ export function setupTeamCalendar(fetchJson,update,onUnauthorized){
   function poll(){if(enabled&&!busy&&!document.hidden&&root.closest(".is-active"))load()}
   setInterval(poll,60000);document.addEventListener("visibilitychange",poll);
   select.onchange=()=>{
+    showChoice();
     if(!select.value||select.value==="company")return update();
     document.querySelector("#sn-filter").value="";
     document.querySelector("#project-select").value="";
@@ -134,7 +159,7 @@ export function setupTeamCalendar(fetchJson,update,onUnauthorized){
     entries:()=>dedicated?rows.filter(r=>!chosen||chosen===r.team):
       rows.filter(r=>!select.value||select.value==="external"||select.value===r.team),
     reset(){sequence++;enabled=false;rows=[];snapshot="";form.reset();manage.open=false;manage.hidden=true;
-      chosen="";picker.replaceChildren();setMode(false);
-      list.replaceChildren();select.replaceChildren(new Option("회사 + 전체 시공팀",""));status.textContent=""}
+      chosen="";picker.replaceChildren();legend.replaceChildren();list.replaceChildren();
+      select.replaceChildren(new Option("회사 + 전체 시공팀",""));status.textContent="";setMode(false)}
   };
 }

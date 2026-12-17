@@ -65,6 +65,43 @@ body .login-panel,body[data-auth-mode="activate"] .login-panel { padding-block:3
   cursor:pointer; max-width:100%; overflow-wrap:anywhere;
 }
 .team-picker button[aria-pressed="true"] { background:#076f65; color:#fff; border-color:#076f65; }
+.team-picker button[data-team-color],#team-schedules select[data-team-color] {
+  color:var(--team-ink); background:var(--team-tint); border-color:var(--team-accent);
+  box-shadow:inset 0 -3px var(--team-accent);
+}
+.team-picker button[data-team-color][aria-pressed="true"] {
+  background:var(--team-accent); color:var(--team-on-accent);
+  box-shadow:inset 0 0 0 2px #fff,0 0 0 1px var(--team-ink);
+}
+#team-schedules option { color:#183b4d; background:#fff; }
+#team-schedules option[data-team-color],.worklog-day-events [data-team-color],
+.sn-day-count[data-team-color],.sn-team-entry[data-team-color] {
+  color:var(--team-ink); background:var(--team-tint); border-left-color:var(--team-accent);
+}
+.sn-team-entry[data-team-color] h3, #sn-groups [data-team-color], .team-list strong[data-team-color] {
+  color:var(--team-ink);
+}
+.sn-team-marks {
+  display:flex; justify-content:center; width:100%; gap:2px;
+  padding:0 1px; box-sizing:border-box;
+}
+.sn-team-marks i {
+  flex:0 1 15px; height:6px; border-radius:3px; background:var(--team-accent);
+  box-shadow:inset 0 0 0 1px #0001;
+}
+.sn-team-key { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; }
+.sn-team-key span:not([hidden]) {
+  display:inline-flex; align-items:center; gap:5px; background:var(--team-tint); color:var(--team-ink);
+  padding:4px 8px; margin-top:8px; border-radius:7px; font-weight:700; font-size:13px;
+  overflow-wrap:anywhere;
+}
+.sn-team-key [hidden] { display:none; }
+.sn-team-key span::before,.team-list strong[data-team-color]::before,#sn-groups summary[data-team-color]::before {
+  content:""; display:inline-block; flex:none; width:10px; height:10px; background:var(--team-accent);
+  border-radius:3px; box-shadow:inset 0 0 0 1px #0001;
+}
+.team-list strong[data-team-color]::before,#sn-groups summary[data-team-color]::before { margin-right:6px; }
+.teams-view .sn-key #calendar-kind { display:none; }
 .teams-view #team-schedules details { border-color:#c4dadc; }
 .teams-view #team-schedules summary { color:#075f58; font-size:16px; }
 #team-schedules .team-list strong { flex:1 1 180px; }

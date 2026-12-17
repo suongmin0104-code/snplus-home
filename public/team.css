@@ -60,6 +60,24 @@ main{padding-block:max(16px,env(safe-area-inset-top)) calc(24px + env(safe-area-
 [data-disconnect]{color:#516d7f;font-weight:500;font-size:14px;border:0;background:transparent;text-decoration:underline;text-underline-offset:4px}
 .access [data-disconnect]{display:block;margin:10px auto -6px}
 .actions{margin-block:14px}
+body[data-team-color] .team-header {
+  background:var(--team-tint);color:var(--team-ink);border-left:7px solid var(--team-accent);
+}
+body[data-team-color] .team-header :is(b,svg) {color:inherit}
+body[data-team-color] #exit {background:#ffffffaa;border-color:var(--team-accent)}
+body[data-team-color] #grid [aria-current] {border-color:var(--team-accent)}
+body[data-team-color] #grid button span:not(:empty) {
+  color:var(--team-ink);background:var(--team-tint);font-weight:750;border-radius:5px;
+  line-height:17px;height:17px;margin:0 2px;
+}
+body[data-team-color] #grid button[aria-pressed="true"] {
+  background:var(--team-accent);color:var(--team-on-accent);
+}
+body[data-team-color] #grid [aria-pressed="true"] span {background:transparent}
+body[data-team-color] #list article {
+  border-left:5px solid var(--team-accent);background:var(--team-tint);
+}
+body[data-team-color] #list h2 {color:var(--team-ink)}
 main:has(.access:not([hidden])){max-width:484px}
 @media(max-width:370px){
   .team-header{padding:16px 12px;gap:8px}

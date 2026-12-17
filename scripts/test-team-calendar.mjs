@@ -44,10 +44,11 @@ const admin=(payload,status=200)=>call(work,{calendar:"staff"},payload?{method:"
 const sessions=new Map();
 const team=(key,payload,status=200)=>call(work,{calendar:"external"},{
   method:payload?"POST":"GET",headers:{"x-sn-session":sessions.get(key),"x-sn-team":key,"x-sn-calendar":"1","content-type":"application/json"},body:payload},status);
-for(const name of ["A","B","C"])await admin({action:"create",name});
+for(const name of ["A","C","I"])await admin({action:"create",name});
 await admin({action:"create",name:"A"},409);
 const {teams}=await admin();
 assert.equal(teams.length,3);
+assert.deepEqual(Object.fromEntries(teams.map(t=>[t.name,t.color])),{A:"yellow",C:"blue",I:"red"});
 const [a,b,c]=teams;
 const link=async t=>(await admin({action:"link",id:t.id})).key;
 const [ka,kb,kc]=await Promise.all(teams.map(link));
@@ -71,6 +72,11 @@ await team(ka,{action:"login",name:b.name,password:"01000000000"},401);
 await team(ka,{action:"login",name:a.name,password:"01000000001"},401);
 await login(ka,a);sessions.set(kb,sessions.get(ka));await team(kb,null,401);
 await login(kb,b);await login(kc,c);
+for(const [i,key] of [ka,kb,kc].entries()){
+  const page=await team(key);
+  assert.equal(page.color,teams[i].color);
+  assert.deepEqual(Object.keys(page).sort(),["color","entries","name","ok"]);
+}
 const signIn={action:"login",name:a.name,password:"01000000000",remember:true};
 assert.equal((await visit({key:ka,payload:{...signIn,remember:false}})).header,undefined);
 assert.equal((await visit({key:ka,payload:{...signIn,name:b.name},status:401})).header,undefined);
@@ -112,6 +118,7 @@ assert.equal((await team(ka)).entries.length,1);
 assert.equal(first.title,"first");
 assert.deepEqual((await visit({device,token:resumed})).result.entries,[first]);
 assert.equal((await admin()).entries.length,2);
+for(const row of (await admin()).entries)assert.equal(row.teamColor,teams.find(t=>t.id===row.team).color);
 assert.equal((await call(work,{})).entries.length,0);
 await team(kb,{...first,action:"cancel"},409);
 await team(ka,{...first,action:"edit",title:"changed"});
@@ -123,6 +130,7 @@ await visit({device,token:resumed,status:403});
 assert.equal((await visit({device,payload:connection})).result.connected,false);
 const updated=await link(a);
 sessions.set(updated,sessions.get(ka));await team(updated,null,401);await login(updated,a);
+assert.equal((await team(updated)).color,a.color);
 await team(updated,{...(await team(updated)).entries[0],action:"cancel"});
 assert.equal((await admin()).entries.length,1);
 await admin({action:"disable",id:b.id});

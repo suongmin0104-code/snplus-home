@@ -32,6 +32,7 @@ function showEntry(connected,message="",error=false){
   $("invite").value=$("pass").value="";
   if(!error||!connected)$("user").value="";
   $("name").textContent="시공팀 일정";
+  delete document.body.dataset.teamColor;
   $("view").hidden=$("exit").hidden=$("retry").hidden=true;
   $("list").replaceChildren();$("grid").replaceChildren();
   $("access").hidden=!connected;
@@ -115,6 +116,7 @@ async function refresh(){
     if(generation!==version)return;
     $("access").hidden=$("connect").hidden=$("retry").hidden=true;
     $("name").textContent=data.name;$("view").hidden=$("exit").hidden=false;
+    if(data.color)document.body.dataset.teamColor=data.color;
     notice("");rows=data.entries;draw();
   }catch{
     if(generation===version){

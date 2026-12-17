@@ -69,6 +69,10 @@ function escapeHtml(value) {
     .replace(/'/g, "&#039;");
 }
 
+function teamColorAttribute(color) {
+  return color ? ` data-team-color="${escapeHtml(color)}"` : "";
+}
+
 function newId() {
   return globalThis.crypto?.randomUUID?.() || `work-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
@@ -310,9 +314,11 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const block=document.createElement("details");
       block.open=!!filter.value;
       const head=document.createElement("summary");
+      if(items[0].teamColor)head.dataset.teamColor=items[0].teamColor;
       head.textContent=name+" · "+items.length+"건";block.append(head);
       for(const row of items){
         const btn=document.createElement("button");btn.type="button";btn.textContent=row.title;
+        if(row.teamColor)btn.dataset.teamColor=row.teamColor;
         const note=document.createElement("small");
         note.textContent=[row.date+(row.endDate&&row.endDate!==row.date?" ~ "+row.endDate:""),row.prime&&"원청 "+row.prime,row.site].filter(Boolean).join(" · ");
         btn.append(note);btn.onclick=()=>{if(!row.team)return openForm(row);state.selectedDate=firstWork(row,month+"-01",month+"-31");render()};block.append(btn);
@@ -327,7 +333,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   function entriesForSelectedDate() {
     return calendarRows()
       .filter((entry) => matches(entry) && spans(entry,state.selectedDate))
-      .sort((left, right) => left.title.localeCompare(right.title, "ko"));
+      .sort((left, right) => (left.teamOrder??-1)-(right.teamOrder??-1) || left.title.localeCompare(right.title, "ko"));
   }
 
   function worklogSummary() {
@@ -367,7 +373,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const today=todayKey(), gridStart=dateKey(start), gridEnd=addDays(gridStart,size-1);
     renderClients();
     if(!teams.dedicated)drawChart();
-    const days=Array.from({length:size},(_,i)=>({key:addDays(gridStart,i),titles:[],total:0}));
+    const days=Array.from({length:size},(_,i)=>({
+      key:addDays(gridStart,i),items:[],crews:new Map(),total:0,company:false
+    }));
     // Only walk the visible part of a schedule. Avoid scanning all records per cell.
     const epoch=Date.parse(gridStart);
     for (const e of calendarRows()) {
@@ -380,24 +388,32 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         const day=days[i];
         if(skip?.has(day.key))continue;
         day.total++;
-        if(day.titles.length<3)day.titles.push(e.title);
+        if(day.items.length<3)day.items.push(e);
+        // Keep all crews visible on small screens and on dates with more than three entries.
+        if(e.team&&e.teamColor)day.crews.set(e.team,e);
+        else day.company=true;
       }
     }
     monthLabel.textContent=`${year}년 ${month+1}월`;
-    calendar.innerHTML=days.map(({key,titles,total})=>{
+    calendar.innerHTML=days.map(({key,items,crews,total,company})=>{
       const date=parseDate(key), holiday=holidayName(key), selected=key===state.selectedDate;
       const classes=["worklog-calendar-day"];
       if (date.getMonth()!==month) classes.push("is-outside");
       if (selected) classes.push("is-selected");
       if (key===today) classes.push("is-today");
       if (holiday) classes.push("is-holiday");
-      const label=`${date.getFullYear()}년 ${date.getMonth()+1}월 ${date.getDate()}일${holiday?" "+holiday:""}, 일정 ${total}건`;
-      const events=titles.map(title=>`<span>${escapeHtml(title)}</span>`).join("");
+      const teamsOnDay=[...crews.values()];
+      const teamNames=teamsOnDay.map(e=>e.teamName).join(", ");
+      const label=`${date.getFullYear()}년 ${date.getMonth()+1}월 ${date.getDate()}일${holiday?" "+holiday:""}, 일정 ${total}건`+(teamNames?", "+teamNames:"");
+      const events=items.map(e=>`<span${teamColorAttribute(e.teamColor)}>${escapeHtml(e.title)}</span>`).join("");
+      const marks=teamsOnDay.map(e=>`<i${teamColorAttribute(e.teamColor)} title="${escapeHtml(e.teamName)}"></i>`).join("");
+      const countColor=!company&&teamsOnDay.length===1?teamsOnDay[0].teamColor:"";
       return `<button class="${classes.join(" ")}" type="button" data-worklog-date="${key}" role="gridcell"
-        aria-selected="${selected}" ${key===today?'aria-current="date"':""} aria-label="${label}">
+        aria-selected="${selected}" ${key===today?'aria-current="date"':""} aria-label="${escapeHtml(label)}">
         <span class="worklog-day-number">${date.getDate()}</span>
         ${holiday?`<span class="sn-holiday">${holiday}</span>`:""}
-        <span class="sn-indicators">${total?`<span class="sn-day-count">${total}건</span>`:""}</span>
+        <span class="sn-indicators">${total?`<span class="sn-day-count"${teamColorAttribute(countColor)}>${total}건</span>`:""}</span>
+        ${marks?`<span class="sn-team-marks" aria-hidden="true">${marks}</span>`:""}
         ${events?`<span class="worklog-day-events">${events}</span>`:""}
         ${total>3?`<small class="worklog-more-count">+${total-3}</small>`:""}
       </button>`;
@@ -422,7 +438,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
 
   function entryMarkup(entry) {
-    if(entry.team)return '<article class="worklog-entry-card sn-team-entry"><div class="sn-entry-heading"><h3>'+escapeHtml(entry.title)+'</h3><small>외부 시공팀 · '+escapeHtml(entry.date+(entry.endDate!==entry.date?" ~ "+entry.endDate:""))+'</small></div><div>'+escapeHtml([entry.site,entry.note].filter(Boolean).join("\n"))+'</div></article>';
+    if(entry.team)return '<article class="worklog-entry-card sn-team-entry"'+teamColorAttribute(entry.teamColor)+'><div class="sn-entry-heading"><h3>'+escapeHtml(entry.title)+'</h3><small>외부 시공팀 · '+escapeHtml(entry.date+(entry.endDate!==entry.date?" ~ "+entry.endDate:""))+'</small></div><div>'+escapeHtml([entry.site,entry.note].filter(Boolean).join("\n"))+'</div></article>';
     const photos = (entry.photos || []).slice(0, 4).map((photo, index) => {
       const url = escapeHtml(photoUrl(photo));
       return `<a href="${url}" target="_blank" rel="noopener" aria-label="${escapeHtml(entry.title)} 사진 ${index + 1}"><img src="${url}" alt="" loading="lazy" decoding="async" /></a>`;
