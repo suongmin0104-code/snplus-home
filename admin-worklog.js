@@ -427,7 +427,6 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       ${photos ? `<div class="worklog-entry-photos">${photos}</div>` : ""}
       <button type="button" class="sn-bill-btn sn-work-btn" data-tools="daily" data-entry="${escapeHtml(entry.id)}">내 작업일지 · 현장사진 ${entry.dailyPhotos?entry.dailyPhotos+"장":""}</button>
       <button type="button" class="sn-bill-btn" data-bill="${escapeHtml(entry.id)}">영수증 촬영 · 등록 내역</button>
-      ${entry.joinTarget ? `<button type="button" class="sn-bill-btn" data-join-day="${escapeHtml(entry.id)}">같은 현장 기간 일정에 합치기</button>` : ""}
     </article>`;
   }
 
@@ -1051,7 +1050,10 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       '<details><summary>일정 대화 남기기</summary>'+action("chat",note("메시지"),"등록")+'</details>';
       if(!spans(task,day))html='<h3>작업 제외일</h3><p>이전 기록만 표시합니다.</p>';
       const dates=[...new Set(records.map(r=>r.day))];
-      if(task.joinedDay?.note&&!dates.includes(task.joinedDay.date))dates.push(task.joinedDay.date);
+      if(task.joinedDay?.note&&!dates.includes(task.joinedDay.date)){
+        dates.push(task.joinedDay.date);
+        dates.sort().reverse();
+      }
       html+='<div class="field-actions">'+dates.map(d=>'<button type="button" data-history="'+d+'">'+d.slice(5)+'</button>').join("")+'</div>';
     }
     if(inbound){
@@ -1459,29 +1461,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     }catch(e){if(token===epoch)billEl("status").textContent=e.message+" · 저장 내역을 확인한 뒤 다시 시도하세요.";}
     finally{lockBill(false);}
   };
-  list.addEventListener("click", async (event) => {
-    const join = event.target.closest("[data-join-day]");
-    if (join) {
-      const source = state.entries.find(e => e.id === join.dataset.joinDay);
-      const target = state.entries.find(e => e.id === source?.joinTarget);
-      if (!source || !target || state.preview || state.loading || join.disabled) return;
-      const summary = source.date + " · " + source.title + "\n→ " + target.title + " (" +
-        target.date + " ~ " + target.endDate + ")\n" + clientName(target) + " · " + roster(source,source.date) +
-        "\n" + (source.description || "") + "\n\n이 날짜만 작업일에 추가하고 영수증을 함께 집계합니다. 기존 자료는 보존됩니다. 합칠까요?";
-      if (!window.confirm(summary)) return;
-      join.disabled = true;
-      join.textContent = "기록 확인 중…";
-      try {
-        const result = await fetchJson("/api/admin/worklog", {method:"POST",headers:{"X-SN-Workday":"join"},
-          body:JSON.stringify({action:"joinWorkday",source:source.id,target:target.id,
-            sourceVersion:source.updatedAt,targetVersion:target.updatedAt})});
-        showToast("현장 일정에 영수증 " + result.receipts + "장을 함께 연결했습니다.");
-        window.location.reload();
-      } catch (error) {
-        join.textContent = error.message + " · 새로고침 후 확인하세요.";
-      }
-      return;
-    }
+  list.addEventListener("click", (event) => {
     const bill=event.target.closest("[data-bill]");
     if(bill){
       if(bill.dataset.bill==="outing")return openBills(outingBill,state.selectedDate);
