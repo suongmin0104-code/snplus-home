@@ -1,3 +1,4 @@
+import {externalCalendar,staffCalendar} from "../../lib/team-schedule.js";
 import { fieldRecords, dailyIndex, dailyCounts, hasLogs } from "../../lib/field-records.js";
 import { deleteWorklog, listWorklogs, saveWorklog, summarizeWorklogs } from "../../lib/worklog-store.js";
 import { readJsonBody, requireAdmin, sendJson } from "../../lib/admin-auth.js";
@@ -13,10 +14,15 @@ function errorMessage(error) {
 }
 
 export default async function handler(req, res) {
+  if(req.query?.calendar==="external"){
+    try{return await externalCalendar(req,res)}
+    catch{return sendJson(res,503,{ok:false,message:"팀 일정을 확인하지 못했습니다. 새로고침해 주세요."})}
+  }
   const auth = await requireAdmin(req, res, req.query?.field==="dispatch"?"inventory":"worklog");
   if (!auth) return;
 
   try {
+    if(req.query?.calendar==="staff"&&!req.query?.field)return await staffCalendar(req,res,auth);
     if(req.query?.field)return await fieldRecords(req,res,auth);
     if (req.method === "GET") {
       const [entries, counts] = await Promise.all([

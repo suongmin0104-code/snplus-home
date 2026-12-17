@@ -1,0 +1,81 @@
+import { registerHooks } from "node:module";
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+
+// In-memory store. Exercise team isolation across several pages.
+const db = new Map();
+const seed = (path, data) => db.set(path, typeof data === "string" ? data : JSON.stringify(data));
+const meta = pathname => ({ pathname, size: Buffer.byteLength(db.get(pathname)),
+  etag: createHash("sha256").update(db.get(pathname)).digest("hex"), uploadedAt:new Date(0) });
+globalThis.blobs = {
+  async get(key) { return db.has(key) ? {stream:new Response(db.get(key)).body,blob:meta(key)} : null; },
+  async list({prefix="",cursor="0",limit}) {
+    const names = [...db.keys()].filter(s => s.startsWith(prefix)).sort();
+    const end = Number(cursor) + Math.min(limit, 3);
+    return {blobs:names.slice(Number(cursor),end).map(meta),hasMore:end<names.length,cursor:String(end)};
+  },
+  async put(path, value, opts) {
+    assert.equal(opts.access,"private");
+    assert.equal(opts.addRandomSuffix,false);
+    if (!opts.allowOverwrite && db.has(path)) throw Error("exists");
+    seed(path,value);
+  },
+  del(){throw Error("Unexpected deletion");}
+};
+registerHooks({resolve(name, context, next) {
+  if(name !== "@vercel/blob") return next(name,context);
+  return {url:"data:text/javascript,export const {get,list,put,del,head,copy}=globalThis.blobs;export class BlobNotFoundError extends Error{}",shortCircuit:true};
+}});
+const {default: work} = await import("../api/admin/worklog.js");
+const {default: photos} = await import("../api/admin/worklog-photo.js");
+const {ADMIN_COOKIE_NAME,createSessionToken} = await import("../lib/admin-auth.js");
+process.env.ADMIN_USERNAME="test-owner";
+process.env.ADMIN_PASSWORD_HASH="scrypt$test";
+process.env.ADMIN_SESSION_SECRET=randomUUID();
+const cookie=ADMIN_COOKIE_NAME+"="+createSessionToken("test-owner",process.env.ADMIN_SESSION_SECRET);
+async function call(handler,query,options={},expected=200) {
+  let body;
+  const res={setHeader(){},end(s){body=JSON.parse(s)}};
+  await handler({method:"GET",headers:{cookie},query,...options},res);
+  assert.equal(res.statusCode,expected,JSON.stringify(body));
+  return body;
+}
+const admin=(payload,status=200)=>call(work,{calendar:"staff"},payload?{method:"POST",headers:{cookie,"x-sn-calendar":"1","content-type":"application/json"},body:payload}:{},status);
+const team=(key,payload,status=200)=>call(work,{calendar:"external"},{
+  method:payload?"POST":"GET",headers:{"x-sn-team":key,"x-sn-calendar":"1","content-type":"application/json"},body:payload},status);
+for(const name of ["A","B","C"])await admin({action:"create",name});
+await admin({action:"create",name:"A"},409);
+const {teams}=await admin();
+assert.equal(teams.length,3);
+const [a,b,c]=teams;
+const link=async t=>(await admin({action:"link",id:t.id})).key;
+const [ka,kb,kc]=await Promise.all(teams.map(link));
+await team("",null,403);
+await team(a.id+kb.slice(36),null,403);
+await call(work,{calendar:"staff"},{headers:{"x-sn-team":ka}},401);
+await call(work,{},{headers:{"x-sn-team":ka}},401);
+await call(photos,{receipt:"1",dashboard:"1"},{headers:{"x-sn-team":ka}},401);
+const form={action:"add",date:"2026-03-10",endDate:"2026-03-12",title:"first",team:b.id};
+await team(ka,form);
+await team(kb,{...form,title:"second"});
+await team(ka,{...form,date:"2026-02-31"},400);
+const first=(await team(ka)).entries[0];
+assert.equal((await team(kb)).entries.length,1);
+assert.equal((await team(kc)).entries.length,0);
+assert.equal((await team(ka)).entries.length,1);
+assert.equal(first.title,"first");
+assert.equal((await admin()).entries.length,2);
+assert.equal((await call(work,{})).entries.length,0);
+await team(kb,{...first,action:"cancel"},409);
+await team(ka,{...first,action:"edit",title:"changed"});
+await team(ka,{...first,action:"cancel"},409);
+assert.equal((await admin()).entries.find(e=>e.team===a.id).title,"changed");
+await admin({action:"rotate",id:a.id});
+await team(ka,null,403);
+const updated=await link(a);
+await team(updated,{...(await team(updated)).entries[0],action:"cancel"});
+assert.equal((await admin()).entries.length,1);
+await admin({action:"disable",id:b.id});
+await team(kb,null,403);
+assert.equal((await admin()).entries[0].title,"second");
+console.log("Three team calendars, staff aggregation, authorization, edit conflicts, revocation and cancellation passed");

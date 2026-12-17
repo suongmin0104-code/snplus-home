@@ -1,0 +1,14 @@
+#team-schedules{margin:10px 0;font-size:14px;color:#183b4d}
+#team-schedules>div,#team-schedules form,#team-schedules .team-list>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+#team-schedules select,#team-schedules input{min-height:43px;border:1px solid #c5d9df;border-radius:10px;padding:8px 12px;background:white;color:#12364a;font:inherit;max-width:100%}
+#team-schedules output{font-size:13px;color:#176459}
+#team-schedules details{margin:8px 0;padding:13px;background:white;border:1px solid #d8e5e9;border-radius:12px}
+#team-schedules details[hidden]{display:none!important}
+#team-schedules summary{cursor:pointer;font-weight:700}
+#team-schedules p{margin:10px 0;line-height:1.6}
+#team-schedules input{min-width:0;flex:1}
+#team-schedules strong{margin-right:auto;overflow-wrap:anywhere}
+#team-schedules .team-list>div{padding:8px 0;border-bottom:1px solid #eef3f6}
+#team-schedules .team-list button{min-height:40px;padding:8px}
+.worklog-entry-card.sn-team-entry{border-left:4px solid #087969}
+.sn-team-entry>div{grid-column:1/-1;white-space:pre-line;overflow-wrap:anywhere}

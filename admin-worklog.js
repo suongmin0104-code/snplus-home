@@ -1,3 +1,4 @@
+import {setupTeamCalendar} from "./admin-team-calendar.js";
 function roster(e,d){
   return e?.workersByDay?.[d]??e?.workers??"";
 }
@@ -205,6 +206,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   const projectFilter=document.querySelector("#project-select");
   const projects=()=>[...new Map(state.entries.filter(x=>x.projectId).map(x=>[x.projectId,x.projectName])).entries()];
   const projectOptions=()=>projects().map(([id,name])=>new Option(name+" · "+id.slice(0,8),id));
+  const teams=setupTeamCalendar(fetchJson,()=>{if(state.loaded)render()});
+  const calendarRows=()=>[...(teams.company()?state.entries:[]),...teams.entries()];
   const matches=e=>(!filter.value||clientName(e)===filter.value)&&(!projectFilter.value||projectFilter.value===e.projectId);
   projectFilter.onchange=()=>{filter.value="";render();document.querySelector("#project-chart").open=!!projectFilter.value};
   let orders=[],absences=[];
@@ -293,13 +296,13 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   function renderClients(){
     syncFilterOptions();
     const month=dateKey(state.visibleMonth).slice(0,7);
-    const rows=state.entries.filter(e=>matches(e)&&inMonth(e,month));
+    const rows=calendarRows().filter(e=>matches(e)&&inMonth(e,month));
     document.querySelector("#sn-count").textContent=Number(month.slice(5))+"월 거래처별 일정 · "+rows.length+"건";
     groupBox.replaceChildren();
     if(!clientPanel.open)return;
     const grouped=new Map();
     for(const row of rows){
-      const name=clientName(row);
+      const name=row.teamName||clientName(row);
       if(!grouped.has(name))grouped.set(name,[]);
       grouped.get(name).push(row);
     }
@@ -312,7 +315,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         const btn=document.createElement("button");btn.type="button";btn.textContent=row.title;
         const note=document.createElement("small");
         note.textContent=[row.date+(row.endDate&&row.endDate!==row.date?" ~ "+row.endDate:""),row.prime&&"원청 "+row.prime,row.site].filter(Boolean).join(" · ");
-        btn.append(note);btn.onclick=()=>openForm(row);block.append(btn);
+        btn.append(note);btn.onclick=()=>{if(!row.team)return openForm(row);state.selectedDate=firstWork(row,month+"-01",month+"-31");render()};block.append(btn);
       }
       groupBox.append(block);
     }
@@ -322,7 +325,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     render();
   });
   function entriesForSelectedDate() {
-    return state.entries
+    return calendarRows()
       .filter((entry) => matches(entry) && spans(entry,state.selectedDate))
       .sort((left, right) => left.title.localeCompare(right.title, "ko"));
   }
@@ -339,7 +342,14 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
 
   function updateStats(summary = null) {
-    const calculated = summary || worklogSummary();
+    const calculated = {...(summary || worklogSummary())};
+    const today=todayKey();
+    if(!teams.company())Object.assign(calculated,{today:0,total:0,month:0,photos:0});
+    for(const e of teams.entries()){
+      calculated.total++;
+      if(spans(e,today))calculated.today++;
+      if(inMonth(e,today.slice(0,7)))calculated.month++;
+    }
 
     for (const [key, value] of Object.entries(calculated)) {
       document.querySelectorAll(`[data-worklog-stat="${key}"]`).forEach((element) => {
@@ -360,7 +370,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const days=Array.from({length:size},(_,i)=>({key:addDays(gridStart,i),titles:[],total:0}));
     // Only walk the visible part of a schedule. Avoid scanning all records per cell.
     const epoch=Date.parse(gridStart);
-    for (const e of state.entries) {
+    for (const e of calendarRows()) {
       const end=e.endDate||e.date;
       if(e.date>gridEnd||end<gridStart||!matches(e))continue;
       const from=Math.max(0,(Date.parse(e.date)-epoch)/86400000);
@@ -411,6 +421,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
 
   function entryMarkup(entry) {
+    if(entry.team)return '<article class="worklog-entry-card sn-team-entry"><div class="sn-entry-heading"><h3>'+escapeHtml(entry.title)+'</h3><small>외부 시공팀 · '+escapeHtml(entry.date+(entry.endDate!==entry.date?" ~ "+entry.endDate:""))+'</small></div><div>'+escapeHtml([entry.site,entry.note].filter(Boolean).join("\n"))+'</div></article>';
     const photos = (entry.photos || []).slice(0, 4).map((photo, index) => {
       const url = escapeHtml(photoUrl(photo));
       return `<a href="${url}" target="_blank" rel="noopener" aria-label="${escapeHtml(entry.title)} 사진 ${index + 1}"><img src="${url}" alt="" loading="lazy" decoding="async" /></a>`;
@@ -504,6 +515,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
 
   async function reload({ notify = false } = {}) {
     if (state.loading) return;
+    if(!state.preview)teams.load();
     const requestId = ++state.loadRequest;
     state.loading = true;
     monthCache=null;
@@ -1680,7 +1692,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   return {
     async activate() {
       if (!state.loaded) await reload();
-      else {refreshBillTotals();refreshLeave();}
+      else {refreshBillTotals();refreshLeave();if(!state.preview)teams.load();}
     },
     reload,refreshLeave,openMonthBills,
     enablePreview() {
@@ -1688,6 +1700,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       state.loaded = false;
     },
     reset() {
+      teams.reset();
       ignorePendingReload();
       if(transfer.open)transfer.close();if(viewer.open)viewer.close();toolsClose();epoch++;if(bills.open)bills.close();
       for(const href of recentImages.values())URL.revokeObjectURL(href);

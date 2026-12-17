@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="./admin-operations.css?v=0.12.2" />
     <script type="module" src="./admin.js?v=0.18.0"></script>
   <link rel="stylesheet" href="./admin-field.css?v=0.18.0" />
+    <link rel="stylesheet" href="./admin-team.css">
   </head>
   <body data-auth-state="loading">
     <a class="skip-link" href="#admin-main">본문으로 바로가기</a>
@@ -327,6 +328,18 @@
               <h1 id="tasks-title">현장 일정</h1>
               <button class="primary-button" type="button" data-worklog-new><i data-lucide="plus"></i>일정 등록</button>
             </header>
+            <section id="team-schedules" aria-label="시공팀 일정">
+              <div>
+                <select aria-label="시공팀 선택"><option value="">회사 + 전체 시공팀</option></select>
+                <output></output>
+              </div>
+              <details hidden>
+                <summary>시공팀 관리 · 초대 링크</summary>
+                <p>링크를 가진 사람은 해당 팀의 일정만 보고 작성합니다. 팀 외부에 노출되면 재발급하세요.</p>
+                <div class="team-list"></div>
+                <form><input name="teamName" aria-label="새 시공팀 이름" required maxlength="32" placeholder="새 시공팀 이름"><button type="submit" class="primary-button">팀 추가</button></form>
+              </details>
+            </section>
             <div class="sn-filter-row">
               <select aria-label="직접 거래처" id="sn-filter"><option value="">전체 거래처</option></select>
               <select aria-label="프로젝트" id="project-select"><option value="">전체 프로젝트</option></select>
