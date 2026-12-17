@@ -1,22 +1,23 @@
 (()=>{
 const $=id=>document.getElementById(id);
-let key=location.hash.slice(1);
+let session="",key=location.hash.slice(1);
 if(key)history.replaceState(null,"",location.pathname);
-try{if(key)sessionStorage.setItem("myTeam",key);else key=sessionStorage.getItem("myTeam")}catch{}
+try{if(key){sessionStorage.removeItem("teamSession");sessionStorage.setItem("myTeam",key)}else{key=sessionStorage.getItem("myTeam");session=sessionStorage.getItem("teamSession")||""}}catch{}
 const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul"}).format(new Date());
 let selected=today(),rows=[],draft=null,version=0,busy=false;
-function clear(message){
-  version++;key="";rows=[];draft=null;
-  try{sessionStorage.removeItem("myTeam")}catch{}
+function clear(message,keep=false){
+  version++;if(!keep)key="";session="";$("login").hidden=!keep;$("pass").value="";rows=[];draft=null;
+  try{sessionStorage.removeItem("teamSession");if(!keep)sessionStorage.removeItem("myTeam")}catch{}
   $("editor").close();$("form").reset();$("name").textContent="팀 일정";
   $("view").hidden=$("exit").hidden=true;$("list").replaceChildren();$("grid").replaceChildren();
   $("notice").textContent=message;
 }
 async function request(body){
   const response=await fetch("/api/admin/worklog?calendar=external",{credentials:"omit",cache:"no-store",
-    method:body?"POST":"GET",headers:{"X-SN-Team":key,"X-SN-Calendar":"1","Content-Type":"application/json"},
+    method:body?"POST":"GET",headers:{"X-SN-Session":session,"X-SN-Team":key,"X-SN-Calendar":"1","Content-Type":"application/json"},
     body:body?JSON.stringify(body):undefined});
   const data=await response.json();
+  if(response.status===401)clear(data.message,true);
   if(response.status===403)clear(data.message);
   if(!data.ok)throw Error(data.message||"다시 확인하세요.");
   return data;
@@ -80,7 +81,7 @@ async function save(cancel){
 $("form").onsubmit=e=>{e.preventDefault();save(false)};
 $("cancel").onclick=()=>save(true);$("close").onclick=()=>$("editor").close();
 $("editor").oncancel=e=>{if(busy)e.preventDefault()};
-$("new").onclick=()=>edit(null);$("exit").onclick=()=>clear("팀 달력에서 나왔습니다.");
+$("new").onclick=()=>edit(null);$("exit").onclick=()=>clear("로그아웃했습니다.",true);
 $("sync").onclick=refresh;$("today").onclick=()=>{selected=today();draw()};
 function step(delta){
   const [y,m]=selected.split("-").map(Number);
@@ -88,7 +89,17 @@ function step(delta){
 }
 $("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
 window.addEventListener("hashchange",()=>location.reload());
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&key&&!busy)refresh()});
-setInterval(()=>{if(!document.hidden&&key&&!busy)refresh()},60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&key&&session&&!busy)refresh()});
+setInterval(()=>{if(!document.hidden&&key&&session&&!busy)refresh()},60000);
+$("login").onsubmit=async e=>{
+  e.preventDefault();$("enter").disabled=true;
+  try{
+    const data=await request({action:"login",name:$("user").value,password:$("pass").value});
+    session=data.session;$("pass").value="";$("login").hidden=true;
+    try{sessionStorage.setItem("teamSession",session)}catch{}
+    await refresh();
+  }catch(err){$("notice").textContent=err.message}
+  finally{$("enter").disabled=false}
+};
 refresh();
 })();

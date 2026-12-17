@@ -41,8 +41,9 @@ async function call(handler,query,options={},expected=200) {
   return body;
 }
 const admin=(payload,status=200)=>call(work,{calendar:"staff"},payload?{method:"POST",headers:{cookie,"x-sn-calendar":"1","content-type":"application/json"},body:payload}:{},status);
+const sessions=new Map();
 const team=(key,payload,status=200)=>call(work,{calendar:"external"},{
-  method:payload?"POST":"GET",headers:{"x-sn-team":key,"x-sn-calendar":"1","content-type":"application/json"},body:payload},status);
+  method:payload?"POST":"GET",headers:{"x-sn-session":sessions.get(key),"x-sn-team":key,"x-sn-calendar":"1","content-type":"application/json"},body:payload},status);
 for(const name of ["A","B","C"])await admin({action:"create",name});
 await admin({action:"create",name:"A"},409);
 const {teams}=await admin();
@@ -50,6 +51,15 @@ assert.equal(teams.length,3);
 const [a,b,c]=teams;
 const link=async t=>(await admin({action:"link",id:t.id})).key;
 const [ka,kb,kc]=await Promise.all(teams.map(link));
+const login=async (key,t)=>sessions.set(key,(await team(key,{action:"login",name:t.name,password:"010-0000-0000"})).session);
+await team(ka,null,401);
+for(const t of teams)await admin({action:"setup",id:t.id,name:t.name,password:"01000000000"});
+await team(ka,null,401);
+await team(ka,{action:"add"},401);
+await team(ka,{action:"login",name:b.name,password:"01000000000"},401);
+await team(ka,{action:"login",name:a.name,password:"01000000001"},401);
+await login(ka,a);sessions.set(kb,sessions.get(ka));await team(kb,null,401);
+await login(kb,b);await login(kc,c);
 await team("",null,403);
 await team(a.id+kb.slice(36),null,403);
 await call(work,{calendar:"staff"},{headers:{"x-sn-team":ka}},401);
@@ -73,6 +83,7 @@ assert.equal((await admin()).entries.find(e=>e.team===a.id).title,"changed");
 await admin({action:"rotate",id:a.id});
 await team(ka,null,403);
 const updated=await link(a);
+sessions.set(updated,sessions.get(ka));await team(updated,null,401);await login(updated,a);
 await team(updated,{...(await team(updated)).entries[0],action:"cancel"});
 assert.equal((await admin()).entries.length,1);
 await admin({action:"disable",id:b.id});

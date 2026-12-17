@@ -23,7 +23,7 @@ export function setupTeamCalendar(fetchJson,update){
         catch{window.prompt("이 팀에만 보낼 전용 링크를 복사하세요.",link);status.textContent=""}
         return;
       }
-      form.reset();await load();
+      form.reset();snapshot="";await load();
     }catch(e){if(generation===sequence)status.textContent=e.message}
     finally{busy=false}
   }
@@ -34,11 +34,38 @@ export function setupTeamCalendar(fetchJson,update){
       new Option("외부 시공팀만","external"),...data.teams.map(t=>new Option(t.name,t.id)));
     select.value=current;if(select.selectedIndex<0)select.value="";
     manage.hidden=!data.manage;list.replaceChildren();
+    if(data.manage&&data.teams.some(t=>t.active&&!t.configured)){
+      const box=document.createElement("textarea");box.placeholder="초기 설정용 공개키 목록";
+      list.append(box);
+      button(list,"팀 로그인 설정 가져오기",async()=>{
+        if(busy)return;
+        busy=true;
+        try{
+          const keys=JSON.parse(box.value);
+          for(const t of data.teams){
+            const name=t.name.replace(/팀$/,"")||t.name;
+            if(t.active&&!t.configured&&keys[name])await post({action:"setup",id:t.id,name,record:keys[name]});
+          }
+          await load();
+        }catch(e){status.textContent=e.message}finally{busy=false}
+      });
+    }
     if(data.manage)for(const team of data.teams){
       const line=document.createElement("div"),name=document.createElement("strong");
       name.textContent=team.name+(team.active?"":" · 차단됨");line.append(name);
       const act=action=>()=>change({id:team.id,action});
-      if(team.active)button(line,"링크 복사",act("link"));
+      if(team.active){
+        const user=team.name.replace(/팀$/,"")||team.name;
+        name.textContent+=team.configured?" · 로그인 설정 완료":" · 설정 필요";
+        button(line,team.configured?"비밀번호 변경":"비밀번호 설정",()=>{
+          const pass=document.createElement("input");pass.type="password";pass.inputMode="numeric";
+          pass.autocomplete="new-password";pass.placeholder="휴대전화 번호";
+          line.replaceChildren(name,pass);
+          button(line,"저장",()=>{const password=pass.value;pass.value="";change({action:"setup",id:team.id,name:user,password})});
+          button(line,"취소",()=>display(data));pass.focus();
+        });
+      }
+      if(team.active&&team.configured)button(line,"링크 복사",act("link"));
       button(line,team.active?"재발급":"링크 활성화",act("rotate"));
       if(team.active)button(line,"차단",act("disable"));
       list.append(line);
