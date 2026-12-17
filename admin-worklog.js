@@ -793,7 +793,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   });
   pane.addEventListener("click",event=>{
     const button=event.target.closest("[data-view-photo]");
-    if(button){const img=button.querySelector("img");showPhoto(img.src,"현장사진",null,img.alt)}
+    if(button){const img=button.querySelector("img");showPhoto(img.src,button.dataset.viewPhoto||"현장사진",null,img.alt)}
   });
   function gallery(items){
     return '<div class="sn-shots">'+items.map(({src,name,download,author},i)=>
@@ -859,7 +859,11 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const action=(kind,fields,label,media=false)=>'<form data-kind="'+kind+'">'+fields+(media?mediaPicker:'')+'<output role="status"></output><button class="primary-button">'+label+'</button></form>';
     const attach=r=>'<div class="field-pics">'+r.photos.map(f=>{
       const src=url+"&record="+r.id+"&file="+f.id;
-      return '<div><a target="_blank" rel="noopener" href="'+esc(src)+'">'+(f.type==="application/pdf"?"PDF 도면":'<img loading="lazy" decoding="async" alt="'+esc(f.name)+'" src="'+esc(recentImages.get(f.id)||src+"&preview=1")+'">')+'</a><a href="'+esc(src)+'&amp;download=1" download>휴대폰에 원본 저장</a></div>';
+      const label=dispatch?"출고 사진":inbound?"입고 사진":"발주 사진";
+      const preview=f.type==="application/pdf"
+        ?'<a target="_blank" rel="noopener" href="'+esc(src)+'">PDF 도면</a>'
+        :'<button type="button" data-view-photo="'+label+'" style="display:block;width:100%;padding:0 0 8px;border:1px solid #bfdbd8;border-radius:9px;background:#edf5f5;color:#086859;cursor:pointer"><img loading="lazy" decoding="async" alt="'+esc(f.name||label)+'" src="'+esc(recentImages.get(f.id)||src+"&preview=1")+'"><span>눌러서 확대</span></button>';
+      return '<div>'+preview+'<a href="'+esc(src)+'&amp;download=1" download>휴대폰에 원본 저장</a></div>';
     }).join("")+'</div>';
     const parent=id=>'<input type="hidden" name="parent" value="'+esc(id)+'">';
     const today=todayKey();
