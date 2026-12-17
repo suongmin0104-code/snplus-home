@@ -72,6 +72,7 @@ import { setupDocumentEditor } from "./admin-document.js";
 import { setupOperations } from "./admin-operations.js";
 import { setupUserManagement } from "./admin-users.js";
 import { setupWorklog } from "./admin-worklog.js";
+import { usageGroups, usageLabel } from "./admin-receipt-usage.js";
 
 const iconSet = {
   ArrowRight,
@@ -411,7 +412,7 @@ function setAuthState(value) {
     showModule("dashboard");
   }
   if(value!=="authenticated"){
-    costRequest++;costLast=0;costPending=false;spending=[];costBody.replaceChildren();costMonth.value="";costs.hidden=true;
+    costRequest++;costLast=0;costPending=false;costByUsage=false;spending=[];costBody.replaceChildren();costMonth.value="";costs.hidden=true;
     costObserver?.disconnect();
   } else scheduleCosts();
 }
@@ -597,9 +598,34 @@ function escapeTableText(value) {
 
 const costs=document.querySelector("#sn-costs");
 const costBody=costs.querySelector("[data-cost-body]"),costMonth=costs.querySelector("input");
-let spending=[],costRequest=0;
+let spending=[],costRequest=0,costByUsage=false;
 function koreaMonth(){
   return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit"}).format(new Date()).slice(0,7);
+}
+async function paintUsageCosts(panel,month,showReceipts){
+  panel.textContent="사용내역을 불러오는 중…";
+  try{
+    const result=await fetchJson("/api/admin/worklog-photo?receipt=1&month="+encodeURIComponent(month));
+    if(!panel.isConnected)return;
+    if(result.usageAvailable===false)throw Error("USAGE_UNAVAILABLE");
+    const groups=usageGroups(result.rows);
+    panel.replaceChildren();
+    if(!groups.length)panel.textContent="이번 달에 등록된 영수증이 없습니다.";
+    for(const group of groups){
+      const button=document.createElement("button"),label=document.createElement("span");
+      const count=document.createElement("small"),amount=document.createElement("b");
+      label.textContent=usageLabel(group.name);
+      count.textContent=group.count+"장"+(group.missing?" · 금액 미입력 "+group.missing+"장":"");
+      amount.textContent=group.total.toLocaleString("ko-KR")+"원";
+      button.type="button";label.append(count);button.append(label,amount);
+      button.onclick=()=>showReceipts(false,group.name);
+      panel.append(button);
+    }
+  }catch{
+    const retry=document.createElement("button");retry.type="button";retry.textContent="사용내역 다시 불러오기";
+    retry.onclick=()=>paintUsageCosts(panel,month,showReceipts);
+    panel.replaceChildren(retry);
+  }
 }
 function paintCosts(){
   const month=costMonth.value||koreaMonth();
@@ -612,7 +638,8 @@ function paintCosts(){
   const missingAll=rows.reduce((n,r)=>n+Object.values(r.months).reduce((v,b)=>v+b.missing,0),0);
   const line=(name,x,y,detail="",cls="")=>'<tr class="'+cls+'"><td>'+escapeTableText(name)+(detail?'<small>'+escapeTableText(detail)+'</small>':'')+'</td><td>'+money(x)+'</td><td>'+money(y)+'</td></tr>';
   let html='<div class="cost-totals"><div>선택 월 합계<strong>'+money(sum(rows,"selected"))+'원</strong></div><div>전체 기간 누적<strong>'+money(sum(rows,"all"))+'원</strong></div></div>';
-  html+='<table><thead><tr><th>현장별 지출 (원)</th><th>'+Number(month.slice(5))+'월</th><th>전체 누적</th></tr></thead><tbody>';
+  html+='<div class="cost-view" role="group" aria-label="지출 구분"><button type="button" aria-pressed="'+!costByUsage+'">현장별</button><button type="button" aria-pressed="'+costByUsage+'">사용내역별</button></div>';
+  html+='<table'+(costByUsage?' hidden':'')+'><thead><tr><th>현장별 지출 (원)</th><th>'+Number(month.slice(5))+'월</th><th>전체 누적</th></tr></thead><tbody>';
   for(const site of sites)html+=line(site.title,site.selected,site.all,site.detail);
   html+=line("현장 소계",sum(sites,"selected"),sum(sites,"all"),"","cost-sub");
   for(const [id,label] of [["factory","공장 카드"],["outing","외근·기타"]]){
@@ -621,8 +648,16 @@ function paintCosts(){
   }
   const monthlyActions='<div class="sn-expense-actions"><button type="button" data-cost-all>월별 영수증 보기</button>'+
     (missing?'<button type="button" data-cost-missing>금액 미입력 '+missing+'장</button>':'')+'</div>';
-  costBody.innerHTML=html+'</tbody></table>'+monthlyActions+'<p>입력한 금액 기준입니다. 전체 기간 중 금액이 없는 영수증은 '+missingAll+'장입니다.</p>';
-  const showReceipts=missingOnly=>worklog.openMonthBills(month,missingOnly,new Map(sites.map(site=>[site.id,site.title])));
+  costBody.innerHTML=html+'</tbody></table>'+(costByUsage?'<div class="cost-usage"></div>':'')+monthlyActions+'<p>입력한 금액 기준입니다. 전체 기간 중 금액이 없는 영수증은 '+missingAll+'장입니다.</p>';
+  const showReceipts=(missingOnly,usage=null)=>worklog.openMonthBills(month,missingOnly,new Map(sites.map(site=>[site.id,site.title])),usage);
+  costBody.querySelectorAll(".cost-view button").forEach((button,index)=>{
+    button.onclick=()=>{
+      if(costByUsage===(index===1))return;
+      costByUsage=index===1;paintCosts();
+      costBody.querySelector('.cost-view [aria-pressed="true"]').focus({preventScroll:true});
+    };
+  });
+  if(costByUsage)paintUsageCosts(costBody.querySelector(".cost-usage"),month,showReceipts);
   costBody.querySelector("[data-cost-all]").onclick=()=>showReceipts(false);
   const pending=costBody.querySelector("[data-cost-missing]");
   if(pending)pending.onclick=()=>showReceipts(true);

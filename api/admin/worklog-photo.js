@@ -1,5 +1,6 @@
 import {recycle} from "../../lib/sn-vault.js";
 import { worklogLinks } from "../../lib/worklog-links.js";
+import { fillUsage, normalizeUsage, saveUsage } from "../../lib/receipt-usage.js";
 import {listedRecord, mapLimited} from "../../lib/portal-records.js";
 import {heicPreview} from "../../lib/heic-preview.js";
 import { createHmac, randomUUID } from "node:crypto";
@@ -7,7 +8,7 @@ import { Readable } from "node:stream";
 
 import { del, get, put, list } from "@vercel/blob";
 
-import { requireAdmin, sendJson } from "../../lib/admin-auth.js";
+import { readJsonBody, requireAdmin, sendJson } from "../../lib/admin-auth.js";
 import { listWorklogs, readWorklog, isWorklogId, isWorklogPhotoPath, WORKLOG_PHOTO_PREFIX } from "../../lib/worklog-store.js";
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -103,13 +104,25 @@ async function receipts(req,res,auth) {
   if(req.method==="POST"&&q.key){
     const key=String(q.key),m=receiptPattern.exec(key);
     if(!canFill(m))return fail("등록자 또는 계정 관리자만 입력할 수 있습니다.",403);
+    const receiptExists=async()=> (await list({prefix:receiptRoot+key,limit:2})).blobs.some(b=>b.pathname===receiptRoot+key);
+    if(q.usage==="1"){
+      if(!/^application\/json\b/i.test(req.headers["content-type"]||""))return fail("입력 형식을 확인하세요.");
+      const data=await readJsonBody(req);
+      const usage=normalizeUsage(data);
+      if(!usage||typeof data.usageRevision!=="string")return fail("사용내역은 40자, 메모는 160자 이내로 입력해 주세요.");
+      if(!await receiptExists())return fail("영수증을 찾을 수 없습니다.",404);
+      try{
+        const result=await saveUsage(key,usage,data.usageRevision,actor);
+        if(!result)return fail("다른 사용자가 먼저 수정했습니다. 영수증 목록을 다시 열어 확인하세요.",409);
+        return sendJson(res,200,{ok:true,...result});
+      }catch{return fail("사용내역을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.",503)}
+    }
     const raw=String(req.headers["x-amount"]||"");
     if(!/^[1-9]\d{0,9}$/.test(raw))return fail("1원 이상 입력하세요.");
     const path=amountRoot+key+".json";
     const conflict=()=>fail("이미 금액이 입력되었습니다. 내역을 다시 열어주세요.",409);
     if(Number(m[5]))return conflict();
-    const page=await list({prefix:receiptRoot+key,limit:2});
-    if(!page.blobs.some(b=>b.pathname===receiptRoot+key))return fail("영수증을 찾을 수 없습니다.",404);
+    if(!await receiptExists())return fail("영수증을 찾을 수 없습니다.",404);
     const exists=async()=> (await list({prefix:path,limit:1})).blobs.some(b=>b.pathname===path);
     if(await exists())return conflict();
     try{
@@ -235,8 +248,11 @@ async function receipts(req,res,auth) {
       }
       cursor=page.hasMore?page.cursor:undefined;
     }while(cursor);
-    await fillAmounts(rows,prefix.slice(receiptRoot.length));
-    return sendJson(res,200,{ok:true,rows,owner:user.role==="owner"});
+    const [,usageAvailable]=await Promise.all([
+      fillAmounts(rows,prefix.slice(receiptRoot.length)),
+      fillUsage(rows).then(()=>true,()=>false)
+    ]);
+    return sendJson(res,200,{ok:true,rows,usageAvailable,owner:user.role==="owner"});
   }
   if(req.method!=="POST")return fail("지원하지 않는 요청입니다.",405);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||(!standalone&&!isWorklogId(entry)))return fail("일정을 확인하세요.");
@@ -261,6 +277,11 @@ async function receipts(req,res,auth) {
   }
   const amount=String(req.headers["x-amount"]||"0");
   if(!/^\d{1,10}$/.test(amount))return fail("금액은 숫자로 입력해 주세요.");
+  let details;
+  if(req.headers["x-receipt-usage"]){
+    try{details=normalizeUsage(JSON.parse(decodeURIComponent(req.headers["x-receipt-usage"])))}catch{}
+    if(!details)return fail("사용내역은 40자, 메모는 160자 이내로 입력해 주세요.");
+  }
   let body,ext="jpg";
   const paths=[];
   if(q.upload){
@@ -294,8 +315,14 @@ async function receipts(req,res,auth) {
   const name=Buffer.from(String(user.name||"직원").slice(0,40)).toString("base64url");
   const key=[day,entry,actor,name+"."+amount+"."+randomUUID()+"."+ext].join("/");
   await put(receiptRoot+key,body,{access:"private",addRandomSuffix:false,allowOverwrite:false,contentType:receiptTypes[ext]});
+  let usage={usage:"",memo:"",usageRevision:""};
+  if(details?.usage||details?.memo){
+    // The image already exists. Let the user retry only the details, never the upload.
+    try{usage=await saveUsage(key,details,"",actor)}catch{usage=null}
+  }
   if(paths.length)try{await del(paths)}catch{console.warn("receipt temporary cleanup failed")}
-  return sendJson(res,200,{ok:true,key,canFill:true,date:day,entry,author:user.name,amount:Number(amount)});
+  return sendJson(res,200,{ok:true,key,canFill:true,date:day,entry,author:user.name,amount:Number(amount),
+    ...(usage||{usagePending:true})});
 }
 
 export default async function handler(req, res) {

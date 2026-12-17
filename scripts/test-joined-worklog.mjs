@@ -62,6 +62,7 @@ const receipt=(date,id,amount,fill)=>{
 };
 for(let n=0;n<4;n++)receiptKeys.push(receipt(period.date,target,100));
 receiptKeys.push(receipt(day,source,0,45),receipt(day,source,55));
+seed("admin-receipt-usage/v1/2025-02.json",{[receiptKeys[4]]:{usage:"주유",memo:"작업차",usageRevision:"v1"}});
 receipt(day,other,777);
 receipt(day,"outing",333);
 seed("sn-field-v2/logs/daily/"+target+"/02sample.json",{
@@ -99,6 +100,7 @@ for(const entryId of [target,source]){
   assert.deepEqual([total.total,total.count,total.missing],[500,6,0]);
   const daily=(await bills({entryId,day})).rows;
   assert.equal(daily.length,2);
+  assert.equal(daily.find(r=>r.amount===45).usage,"주유");
   assert.equal(daily.reduce((sum,row)=>sum+row.amount,0),100);
   assert.ok(daily.every(r=>r.entry===target&&r.date===day));
 }

@@ -22,6 +22,7 @@ await mock.put('admin-users/entries/secret.json','private',{});
 await mock.put('sn-field-v2/logs/daily/entry123/01log.json',JSON.stringify({entry:'entry123',actor:'test',photos:[{id:'a',type:'image/jpeg',size:6}]}),{});
 for(const i of [1,0])await mock.put('sn-field-v2/parts/work/test/a/'+i,i?'def':'abc',{});
 await mock.put('admin-receipts/v1/2026-12-15/entry123/xx.jpg','1234',{});
+await mock.put('admin-receipt-usage/v1/2026-12.json','{}',{});
 await v.backup();await v.backup();
 let z=await v.report(true,true);assert.equal(z.photos[0].bytes,10);assert.equal(z.snapshots.length,1);
 mock.fail=true;await assert.rejects(v.recycle(k));assert.ok(db.has(k));mock.fail=false;
@@ -36,6 +37,7 @@ for(const day of ['',v.dateKey()]){
  const chunks=[];const res=new Writable({write(b,enc,done){chunks.push(b);done()}});res.setHeader=()=>{};
  await api({method:'GET',query:{action:'zip',day},headers:{cookie}},res);
  const zip=Buffer.concat(chunks);
+ assert.ok(zip.includes('admin-receipt-usage/v1/2026-12.json'));
  assert.ok(zip.includes('abcdef'));assert.ok(zip.includes('a.jpg'));assert.ok(!zip.includes('admin-users/'));
 }
 const res={setHeader(){},end(){}};

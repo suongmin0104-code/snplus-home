@@ -1,4 +1,5 @@
 import {setupTeamCalendar} from "./admin-team-calendar.js";
+import {usageFields,usageGroups,usageLabel,usageSummary} from "./admin-receipt-usage.js";
 function roster(e,d){
   return e?.workersByDay?.[d]??e?.workers??"";
 }
@@ -971,7 +972,15 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     }catch{viewer.querySelector("p").textContent="사진을 불러오지 못했습니다. 원본 저장을 이용하세요."}
   };
   viewer.querySelector("div").after(phoneLink);
+  const viewerUsage=document.createElement("div");
+  viewerUsage.className="usage-preview";
+  phoneLink.after(viewerUsage);
   function showPhoto(src,label="현장사진",receipt=null,fileName=""){
+    viewerUsage.replaceChildren();
+    if(receipt){
+      if(receipt.usage===undefined&&!receipt.usagePending)viewerUsage.textContent="사용내역 조회 실패";
+      else usageSummary(viewerUsage,receipt);
+    }
     viewerPrice.hidden=!(receipt?.canFill&&!receipt.amount);
     viewerPrice.onclick=()=>editPrice(receipt);
     viewer.querySelector("strong").textContent=label;viewer.setAttribute("aria-label",label+" 확대");large.alt=label;
@@ -1253,6 +1262,11 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   const receiptApi="/api/admin/worklog-photo?receipt=1";
   let draft, current, busy=false, epoch=0;
   const won=n=>n.toLocaleString("ko-KR")+"원";
+  const picker=billEl("usage");
+  const newUsage=usageFields(picker,picker.querySelector("summary span"));
+  const editor=billEl("usage-editor"),editFields=usageFields(editor);
+  const editForm=editor.querySelector("form"),editStatus=editor.querySelector("output");
+  let editing=null;
   const amountField=billEl("amount"),padBox=billEl("pad"),money=billEl("money");
   function setMoney(value){
     amountField.value=value;
@@ -1266,7 +1280,11 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   padBox.onclick=e=>{
     const key=e.target.closest("button")?.textContent;
     if(!key||busy)return;
-    if(key==="입력 완료")return openPad(false);
+    if(key==="입력 완료"){
+      openPad(false);
+      picker.scrollIntoView({block:"start"});
+      return;
+    }
     const old=amountField.value;
     const value=key==="초기화"?"":key==="지우기"?old.slice(0,-1):(old+key).replace(/^0+(?=\d)/,"");
     if(value.length<=10)setMoney(value);
@@ -1283,17 +1301,46 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       box.textContent=(target.entryId==="factory"?"공장 카드":target.entryId==="outing"?"외근·기타":"이 현장")+" 전체 기간 · "+won(data.total)+" ("+data.count+"장"+(data.missing?", 금액 미입력 "+data.missing+"장":"")+")";
     }catch{if(target===current&&seq===target.seq)box.textContent="누적 금액을 불러오지 못했습니다."}
   }
-  function clearBill(){
+  function clearBill(keepUsage=false){
     if(draft)URL.revokeObjectURL(draft.previewUrl);
     draft=null;
     billEl("draft").hidden=true;
     billEl("draft").querySelector("img").removeAttribute("src");
     setMoney("");openPad(false);billEl("format").hidden=true;
+    if(!keepUsage){newUsage.set();picker.open=false}
   }
   function lockBill(v){
     busy=v;
-    bills.querySelectorAll("button,input").forEach(el=>el.disabled=v);
+    bills.querySelectorAll("button,input,select").forEach(el=>el.disabled=v);
+    editor.querySelectorAll("button,input").forEach(el=>el.disabled=v);
   }
+  function editUsage(row){
+    if(busy||!row.canFill||!current?.rows.includes(row))return;
+    editing=row;
+    editFields.set(row.unsaved||row);
+    editor.querySelector("p").textContent=row.date+" · "+billName(row.entry)+" · "+(row.amount?won(row.amount):"금액 미입력");
+    editStatus.textContent=row.usagePending?"사진은 저장됐습니다. 사용내역만 다시 저장해 주세요.":"";
+    editor.showModal();
+  }
+  editForm.querySelector('footer button[type="button"]').onclick=()=>{if(!busy)editor.close()};
+  editor.oncancel=e=>{if(busy)e.preventDefault()};
+  editor.onclose=()=>{if(!editor.open){editing=null;editFields.set();editStatus.textContent=""}};
+  editForm.onsubmit=async event=>{
+    event.preventDefault();
+    const row=editing,target=current;
+    if(busy||!row||!target?.rows.includes(row))return;
+    const body=JSON.stringify({...editFields.read(),usageRevision:row.usageRevision||""});
+    lockBill(true);editStatus.textContent="저장 중…";
+    try{
+      const data=await fetchJson(receiptApi+"&usage=1&key="+encodeURIComponent(row.key),{method:"POST",body});
+      if(current!==target||editing!==row)return;
+      Object.assign(row,{usage:data.usage,memo:data.memo,usageRevision:data.usageRevision});
+      delete row.usagePending;delete row.unsaved;
+      editor.close();drawBills();
+      billEl("status").textContent="사용내역을 저장했습니다.";
+    }catch(error){if(current===target&&editing===row)editStatus.textContent=error.message}
+    finally{lockBill(false)}
+  };
   const correction=document.createElement("dialog");
   correction.id="sn-fill-price";
   correction.setAttribute("aria-label","영수증 금액 입력");
@@ -1322,7 +1369,10 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   }
   cancelPrice.onclick=()=>{if(!busy)correction.close()};
   correction.oncancel=e=>{if(busy)e.preventDefault()};
-  bills.addEventListener("close",()=>{if(correction.open)correction.close()});
+  bills.addEventListener("close",()=>{
+    if(correction.open)correction.close();
+    if(editor.open)editor.close();
+  });
   savePrice.onclick=async()=>{
     if(busy||!digits||!selectedBill)return;
     const row=selectedBill,target=current;
@@ -1340,36 +1390,61 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   viewerPrice.type="button";viewerPrice.className="primary-button";viewerPrice.hidden=true;
   viewerPrice.textContent="금액 입력";viewer.querySelector("div").after(viewerPrice);
   function drawBills(){
-    const {rows}=current;
+    const all=current.rows;
     const box=billEl("list");
     const thumbnails=new Map([...box.querySelectorAll("img")].map(img=>[img.parentElement.href,img]));
     box.replaceChildren();
+    const categories=usageGroups(all);
+    if(!current.usageAvailable||!categories.some(c=>c.name===current.usageFilter))current.usageFilter=null;
+    if(!current.usageAvailable){
+      const error=document.createElement("p");
+      error.textContent="사용내역을 불러오지 못했습니다. 잠시 후 목록을 다시 열어 주세요.";
+      box.append(error);
+    }else if(categories.length&&(!current.entryId||categories.length>1)){
+      const label=document.createElement("label"),select=document.createElement("select");
+      label.className="usage-filter";label.textContent="사용내역별 보기";
+      select.add(new Option("전체 사용내역 · "+all.length+"장",""));
+      for(const [i,c] of categories.entries()){
+        select.add(new Option(usageLabel(c.name)+" · "+c.count+"장 · "+won(c.total),String(i)));
+        if(c.name===current.usageFilter)select.selectedIndex=i+1;
+      }
+      select.onchange=()=>{
+        current.usageFilter=select.value===""?null:categories[Number(select.value)].name;
+        drawBills();box.querySelector("select")?.focus({preventScroll:true});
+      };
+      label.append(select);box.append(label);
+    }
+    const rows=current.usageFilter===null?all:all.filter(r=>(r.usage||"")===current.usageFilter);
     const sum=rows.reduce((n,x)=>n+x.amount,0);
     const total=document.createElement("p");
     const missing=rows.filter(x=>!x.amount).length;
-    total.textContent=(current.entryId?"선택일":current.month+" 전체")+" · "+won(sum)+" ("+rows.length+"장"+(missing?", 금액 미입력 "+missing+"장":"")+")";
+    total.textContent=(current.usageFilter!==null?usageLabel(current.usageFilter):current.entryId?"선택일":current.month+" 전체")+" · "+won(sum)+" ("+rows.length+"장"+(missing?", 금액 미입력 "+missing+"장":"")+")";
     box.append(total);
     if(!current.entryId&&(missing||current.missingOnly)){
       const toggle=document.createElement("button");
       toggle.type="button";
       toggle.className="sn-bill-btn";
       toggle.setAttribute("aria-pressed",String(!!current.missingOnly));
-      toggle.textContent=current.missingOnly?"전체 영수증 보기":"금액 미입력 "+missing+"장만 보기";
+      toggle.textContent=current.missingOnly?"금액 미입력 필터 해제":"금액 미입력 "+missing+"장만 보기";
       toggle.onclick=()=>{current.missingOnly=!current.missingOnly;drawBills();bills.scrollTop=0};
       box.append(toggle);
       if(current.missingOnly){
         const note=document.createElement("p");
-        note.textContent=missing?"등록자와 계정 관리자가 금액을 입력할 수 있습니다.":"이번 달 영수증은 금액을 모두 입력했습니다.";
+        note.textContent=missing?"등록자와 계정 관리자가 금액을 입력할 수 있습니다.":"선택한 영수증은 금액을 모두 입력했습니다.";
         box.append(note);
       }
     }
-    if(!current.entryId&&!current.missingOnly){
+    if(!current.entryId&&!current.missingOnly&&rows.length){
+      const breakdown=document.createElement("details"),summary=document.createElement("summary");
+      breakdown.className="usage-site-totals";
+      breakdown.open=current.usageFilter===null;
+      summary.textContent="현장·공장·외근별 합계";breakdown.append(summary);box.append(breakdown);
       const groups=new Map();
       for(const r of rows)groups.set(r.entry,(groups.get(r.entry)||0)+r.amount);
       const factory=groups.get("factory")||0;
       const line=(label,value)=>{
         const el=document.createElement("div"),num=document.createElement("b");
-        el.className="bill-cost";num.textContent=won(value);el.append(label,num);box.append(el);
+        el.className="bill-cost";num.textContent=won(value);el.append(label,num);breakdown.append(el);
       };
       const outing=groups.get("outing")||0;
       line("현장 합계",sum-factory-outing);line("공장 카드",factory);line("외근·기타",outing);
@@ -1380,7 +1455,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         line(billName(id)+(task?" · "+task.date:""),n);
       }
     }
-    const visible=current.missingOnly?rows.filter(r=>!r.amount):rows;
+    const visible=rows.filter(r=>!current.missingOnly||!r.amount);
     for(const r of visible.sort((a,b)=>b.date.localeCompare(a.date)||a.author.localeCompare(b.author,"ko"))){
       const link=document.createElement("a");
       link.href=receiptApi+"&key="+encodeURIComponent(r.key);
@@ -1389,15 +1464,27 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       image.loading="lazy";image.decoding="async";image.alt="영수증 확대";
       if(!image.src)image.src=recentImages.get(r.key)||link.href;
       const title=billName(r.entry);
-      link.append(image,document.createTextNode(r.date+" · "+r.author+"\n"+title+"\n"+(r.amount?r.amount.toLocaleString("ko-KR")+"원":"금액 미입력")));
+      const card=document.createElement("article"),info=document.createElement("span"),actions=document.createElement("div");
+      card.className="receipt-card";actions.className="receipt-controls";
+      const amount=document.createElement("b"),meta=document.createElement("small");
+      amount.textContent=r.amount?won(r.amount):"금액 미입력";
+      meta.textContent=r.date+" · "+r.author+"\n"+title;
+      info.append(amount);
+      const usageReady=r.usage!==undefined||r.usagePending;
+      if(usageReady)usageSummary(info,r);
+      info.append(meta);link.append(image,info);
       const save=document.createElement("a");save.href=link.href+"&download=1";save.download="";save.textContent="휴대폰에 원본 저장";
-      box.append(link);
+      if(r.canFill&&usageReady){
+        const edit=document.createElement("button");
+        edit.type="button";edit.textContent=r.usage||r.memo?"사용내역 수정":"사용내역 입력";
+        edit.onclick=()=>editUsage(r);actions.append(edit);
+      }
       if(!r.amount&&r.canFill){
         const fill=document.createElement("button");
         fill.className="primary-button sn-price-button";fill.type="button";fill.textContent="금액 입력";
-        fill.onclick=()=>editPrice(r);box.append(fill);
+        fill.onclick=()=>editPrice(r);actions.append(fill);
       }
-      box.append(save);
+      card.append(link,actions,save);box.append(card);
     }
   }
   const outingBill={id:"outing",title:"외근·기타 카드 영수증"};
@@ -1411,8 +1498,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(busy||!input.value||!input.validity.valid||input.value.length!==10){input.value=current.day;return;}
     if(input.value!==current.day)openBills(current.entryId==="outing"?outingBill:factoryBill,input.value);
   };
-  function openMonthBills(month,missingOnly=false,titles){
-    return openBills(null,null,{month,missingOnly,titles});
+  function openMonthBills(month,missingOnly=false,titles,usageFilter=null){
+    return openBills(null,null,{month,missingOnly,titles,usageFilter});
   }
   async function openBills(entry,cardDate,options={}){
     if(state.preview)return showToast("로그인 후 영수증을 등록할 수 있습니다.");
@@ -1423,7 +1510,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(standalone)billEl("date").value=cardDate;
     const day=standalone?cardDate:state.selectedDate,month=options.month||dateKey(state.visibleMonth).slice(0,7);
     const url=receiptApi+(entry?"&day="+day+"&entryId="+encodeURIComponent(entry.id):"&month="+month);
-    current={url,rows:[],entryId:entry?.id,day,month,seq:0,titles:options.titles,missingOnly:!!options.missingOnly};
+    current={url,rows:[],entryId:entry?.id,day,month,seq:0,titles:options.titles,missingOnly:!!options.missingOnly,
+      usageFilter:options.usageFilter??null,usageAvailable:true};
     bills.scrollTop=0;
     cumulative();
     billEl("title").textContent=standalone?entry.title:entry?"영수증 등록":month+" 영수증";
@@ -1435,6 +1523,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     try{
       const data=await fetchJson(url);
       if(token!==epoch)return;
+      current.usageAvailable=data.usageAvailable!==false;
       current.rows=[...new Map([...data.rows,...current.rows].map(r=>[r.key,r])).values()];syncBillTotal();
       drawBills();billEl("status").textContent="";
     }catch(error){if(token===epoch)billEl("status").textContent=error.message;}
@@ -1449,7 +1538,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const file=input.files[0];input.value="";
       if(!file||busy)return;
       const token=epoch;
-      lockBill(true);clearBill();billEl("status").textContent="사진 준비 중…";
+      lockBill(true);clearBill(true);billEl("status").textContent="사진 준비 중…";
       try{
         const heic=/\.hei[cf]$/i.test(file.name)||/^image\/hei[cf]/i.test(file.type);
         const source=heic&&!/^image\/hei[cf]$/.test(file.type)?new File([file],file.name,{type:"image/heic"}):file;
@@ -1464,7 +1553,9 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         draft=photo;
         keepCameraCopy(input,source,billEl("new"));
         billEl("draft").querySelector("img").src=draft.previewUrl;
-        billEl("draft").hidden=false;billEl("status").textContent="금액을 입력하거나 사진만 저장하세요.";
+        billEl("draft").hidden=false;picker.open=true;
+        billEl("status").textContent="사용내역과 금액은 나중에 입력할 수 있습니다.";
+        picker.scrollIntoView({block:"start"});
       }catch{billEl("status").textContent="사진을 열지 못했습니다. 다른 사진을 선택하세요.";}
       finally{lockBill(false);}
     };
@@ -1473,24 +1564,32 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     if(busy||!draft||!current)return;
     const amount=billEl("amount").value.trim().replaceAll(",","")||"0";
     if(!/^\d{1,10}$/.test(amount)){billEl("status").textContent="금액은 숫자만 입력하세요.";return;}
+    const details=newUsage.read();
+    const headers={"X-Amount":amount};
+    if(details.usage||details.memo)headers["X-Receipt-Usage"]=encodeURIComponent(JSON.stringify(details));
     const token=epoch;
+    let retryRow;
     lockBill(true);billEl("status").textContent="저장 중…";
     try{
       let row;
       if(draft.blob.size<=4*1024*1024){
-        row=await fetchJson(current.url+"&direct=1",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-Amount":amount},body:draft.blob});
+        row=await fetchJson(current.url+"&direct=1",{method:"POST",headers:{...headers,"Content-Type":"application/octet-stream"},body:draft.blob});
       }else{
         const [file]=await originals(current.url,[draft.blob],msg=>billEl("status").textContent=msg);
-        row=await fetchJson(current.url+"&upload="+file.id+"&count="+file.parts.length,{method:"POST",headers:{"X-Amount":amount},body:"{}"});
+        row=await fetchJson(current.url+"&upload="+file.id+"&count="+file.parts.length,{method:"POST",headers,body:"{}"});
       }
       if(token!==epoch)return;
       monthCache=null;
       ++countRequest;
       rememberImage(row.key,draft.blob);
+      current.usageFilter=null;
+      if(row.usagePending)row.unsaved=details;
       if(!current.rows.some(r=>r.key===row.key))current.rows.unshift(row);syncBillTotal();clearBill();drawBills();cumulative();
-      billEl("status").textContent="영수증을 저장했습니다.";
+      billEl("status").textContent=row.usagePending?"사진 저장 완료 · 사용내역을 다시 저장해 주세요.":"영수증을 저장했습니다.";
+      if(row.usagePending)retryRow=row;
     }catch(e){if(token===epoch)billEl("status").textContent=e.message+" · 저장 내역을 확인한 뒤 다시 시도하세요.";}
     finally{lockBill(false);}
+    if(retryRow&&token===epoch)editUsage(retryRow);
   };
   list.addEventListener("click", (event) => {
     const bill=event.target.closest("[data-bill]");

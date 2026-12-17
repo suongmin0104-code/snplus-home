@@ -1,0 +1,158 @@
+/* Shared receipt entry, review and monthly expenses */
+#bill-usage,#bill-money { scroll-margin-top:76px; }
+#bill-usage {
+  margin:12px 0 0;
+  border:1px solid #c7dedc;
+  background:#f5faf9;
+  border-radius:13px;
+  padding:0 12px;
+}
+#bill-usage summary,.usage-site-totals summary {
+  cursor:pointer;
+  padding:14px 0;
+  color:#12384b;
+  font-weight:750;
+  overflow-wrap:anywhere;
+}
+#bill-usage summary::marker,.usage-site-totals summary::marker { color:var(--sn-accent); }
+#bill-usage summary span { color:#08695e; margin-left:6px; font-size:14px; }
+#bill-usage .usage-fields { padding-bottom:12px; }
+.usage-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; }
+.usage-options {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:6px;
+}
+.usage-options button,.receipt-controls button:not(.primary-button) {
+  color:#20455a;
+  background:#fff;
+  border:1px solid #c3d6da;
+  border-radius:10px;
+  padding:7px 2px;
+  min-height:44px;
+  font-size:15px;
+  font-weight:700;
+  cursor:pointer;
+}
+.usage-options button[aria-pressed="true"] {
+  color:white;
+  border-color:var(--sn-accent);
+  background:var(--sn-accent);
+}
+.usage-fields label,.usage-filter {
+  display:flex;
+  min-width:0;
+  align-items:center;
+  gap:10px;
+  font-size:14px;
+  color:#355263;
+  font-weight:650;
+}
+.usage-fields input,.usage-filter select {
+  border:1px solid #c3d6da;
+  background:#fff;
+  color:#163548;
+  border-radius:9px;
+  min-width:0;
+  min-height:44px;
+  padding:9px 10px;
+  font-size:16px;
+  font-weight:500;
+  flex:1;
+}
+.usage-fields input::placeholder { color:#627784; }
+#bill-usage-editor {
+  margin:auto;
+  width:min(94vw,452px);
+  max-height:92dvh;
+  background:white;
+  color:var(--sn-deep);
+  border:none;
+  border-radius:18px;
+  padding:20px;
+  overflow:auto;
+}
+#bill-usage-editor::backdrop { background:#0a283e99; }
+#bill-usage-editor h2 { margin:0; font-size:20px; }
+#bill-usage-editor p { margin:8px 0 16px; font-size:14px; color:#526673; overflow-wrap:anywhere; }
+#bill-usage-editor output:not(:empty) { display:block; color:#9c4308; margin-top:10px; line-height:1.5; }
+#bill-usage-editor footer { display:grid; grid-template-columns:1fr 2fr; gap:8px; margin-top:16px; }
+#bill-usage-editor footer button { justify-content:center; min-height:46px; padding:8px; }
+#bill-usage-editor button:disabled,.usage-options button:disabled { opacity:.65; }
+#bill-usage[open] + #bill-draft img { height:108px; border-radius:10px; cursor:zoom-in; margin-bottom:0; }
+#sn-bills #bill-status:empty { display:none; }
+.usage-filter { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; margin-top:14px; }
+.usage-filter select { width:100%; font-weight:700; color:#075f57; }
+.usage-site-totals { border-block:1px solid var(--sn-line); margin-bottom:14px; }
+.usage-site-totals summary { font-size:14px; }
+.receipt-card {
+  background:#fff;
+  border:1px solid #d6e3e5;
+  border-radius:14px;
+  margin-top:12px;
+  padding:0 12px;
+}
+#bill-list .receipt-card a:not([download]) { border:0; line-height:1.45; color:var(--sn-deep); }
+#bill-list .receipt-card img { width:clamp(74px,21vw,92px); height:108px; background:#f0f4f6; }
+.receipt-card a>span { min-width:0; }
+.receipt-card b { display:block; font-size:18px; font-variant-numeric:tabular-nums; }
+.receipt-card small { display:block; margin-top:6px; color:#526775; font-size:13px; font-weight:500; }
+.usage-label {
+  display:inline-block;
+  background:#dff4ed;
+  color:#075e51;
+  padding:3px 9px;
+  border-radius:7px;
+  margin-top:4px;
+  font-size:14px;
+  font-weight:750;
+  max-width:100%;
+  overflow-wrap:anywhere;
+}
+.usage-label.is-empty { color:#815021; background:#fff3dc; }
+.usage-note { display:block; font-size:15px; font-weight:500; overflow-wrap:anywhere; margin-top:4px; }
+.usage-preview:not(:empty) { margin:0 0 8px; line-height:1.45; }
+.receipt-controls:not(:empty) { display:flex; gap:8px; margin:0 0 10px; }
+.receipt-controls button { flex:1; min-width:0; justify-content:center; padding:7px 2px; }
+.receipt-controls button:not(.primary-button) { color:#05695c; background:#eff9f7; border-color:#bcdbd6; }
+#sn-costs .cost-view {
+  padding:4px;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:3px;
+  background:#edf2f4;
+  border-radius:12px;
+}
+.cost-view button,.cost-usage button {
+  min-height:44px;
+  color:#354f5e;
+  border:0;
+  background:none;
+  font-weight:700;
+  cursor:pointer;
+  font-size:15px;
+}
+.cost-view button[aria-pressed="true"] { color:white; background:var(--sn-accent); border-radius:9px; }
+.cost-usage { padding:12px 0; font-size:14px; }
+.cost-usage button {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  text-align:left;
+  width:100%;
+  padding:12px 4px;
+  border-bottom:1px solid var(--sn-line);
+}
+.cost-usage button span { flex:1; min-width:0; overflow-wrap:anywhere; }
+.cost-usage button b { color:#08685f; font-variant-numeric:tabular-nums; }
+.cost-usage button::after { content:"›"; font-size:20px; color:#62818a; }
+.cost-usage button:hover { background:#f3faf8; }
+@media(max-width:370px) {
+  .usage-options { gap:4px; }
+  .usage-options button { font-size:14px; }
+  #bill-usage-editor { padding:14px; }
+  #bill-usage { padding:0 8px; }
+  .usage-fields label { gap:6px; font-size:13px; }
+  .usage-fields input { padding:8px; }
+  .cost-usage button { gap:6px; }
+}

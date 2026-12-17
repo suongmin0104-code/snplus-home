@@ -17,7 +17,8 @@
     <link rel="stylesheet" href="./admin.css?v=0.12.2" />
     <link rel="stylesheet" href="./admin-operations.css?v=0.12.2" />
     <script type="module" src="./admin.js?v=0.18.0"></script>
-  <link rel="stylesheet" href="./admin-field.css?v=0.18.0" />
+    <link rel="stylesheet" href="./admin-field.css?v=0.18.0" />
+    <link rel="stylesheet" href="./admin-receipts.css" />
     <link rel="stylesheet" href="/team-colors.css?v=1">
     <link rel="stylesheet" href="./admin-team.css">
   </head>
@@ -582,6 +583,10 @@
 <p id="bill-info"></p>
 <section id="bill-new">
 <div class="bill-actions"><label class="primary-button">바로 촬영<input type="file" accept="image/*" capture="environment" hidden></label><label class="secondary-button">앨범 선택<input type="file" accept="image/*" hidden></label></div>
+<details id="bill-usage">
+  <summary>사용내역 <span>선택 또는 직접 입력</span></summary>
+  <div class="usage-fields"></div>
+</details>
 <div id="bill-draft" hidden>
 <img alt="등록할 영수증" /><div id="bill-format" hidden>HEIC 원본 · 저장 후 사진을 볼 수 있습니다.</div>
 <button type="button" id="bill-money" aria-expanded="false">금액 입력 (선택)</button><input type="hidden" id="bill-amount">
@@ -590,6 +595,23 @@
 </section>
 <p id="bill-status" role="status"></p>
 <div id="bill-summary" hidden></div><div id="bill-list"></div></dialog>
+<template id="bill-fields">
+  <div class="usage-options" role="group" aria-label="자주 쓰는 사용내역"></div>
+  <label>직접 입력<input type="text" name="usage" autocomplete="off" maxlength="40" placeholder="예) 장비 대여"></label>
+  <label>상세 메모<input type="text" name="memo" autocomplete="off" maxlength="160" placeholder="예) 현장 4명 점심 (선택)"></label>
+</template>
+<dialog id="bill-usage-editor" aria-labelledby="bill-edit-heading">
+  <form>
+    <h2 id="bill-edit-heading">영수증 사용내역</h2>
+    <p></p>
+    <div class="usage-fields"></div>
+    <output role="status"></output>
+    <footer>
+      <button class="secondary-button" type="button">취소</button>
+      <button class="primary-button" type="submit">사용내역 저장</button>
+    </footer>
+  </form>
+</dialog>
 <dialog class="worklog-dialog" data-worklog-dialog>
       <form data-worklog-form autocomplete="off">
         <header class="worklog-dialog-head">
