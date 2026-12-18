@@ -584,6 +584,7 @@
     </dialog>
 
     <dialog id="field-tools"></dialog><dialog id="sn-bills" aria-labelledby="bill-title">
+<div id="bill-browser">
 <header><strong id="bill-title">영수증</strong><button type="button" class="secondary-button" id="bill-close">닫기</button></header>
 <div id="bill-datewrap" hidden><label class="worklog-field">카드 사용일<input type="date" id="bill-date" required></label></div>
 <p id="bill-info"></p>
@@ -600,15 +601,11 @@
 <button id="bill-save" type="button" class="primary-button">영수증 저장</button></div>
 </section>
 <p id="bill-status" role="status"></p>
-<div id="bill-summary" hidden></div><div id="bill-list"></div></dialog>
-<template id="bill-fields">
-  <div class="usage-options" role="group" aria-label="자주 쓰는 사용내역"></div>
-  <label>직접 입력<input type="text" name="usage" autocomplete="off" maxlength="40" placeholder="예) 장비 대여"></label>
-  <label>상세 메모<input type="text" name="memo" autocomplete="off" maxlength="160" placeholder="예) 현장 4명 점심 (선택)"></label>
-</template>
-<dialog id="bill-usage-editor" aria-labelledby="bill-edit-heading">
+<div id="bill-summary" hidden></div><div id="bill-list"></div>
+</div>
+<section id="bill-usage-editor" hidden aria-labelledby="bill-edit-heading">
   <form>
-    <h2 id="bill-edit-heading">영수증 사용내역</h2>
+    <h2 id="bill-edit-heading" tabindex="-1">영수증 사용내역</h2>
     <p></p>
     <div class="usage-fields"></div>
     <output role="status"></output>
@@ -617,7 +614,16 @@
       <button class="primary-button" type="submit">사용내역 저장</button>
     </footer>
   </form>
+</section>
 </dialog>
+<template id="bill-fields">
+  <div class="usage-options" role="group" aria-label="자주 쓰는 사용내역"></div>
+  <div class="usage-entry">
+    <label>직접 입력<input type="text" name="usage" autocomplete="off" maxlength="40" placeholder="예) 장비 대여"></label>
+    <button type="button" class="usage-clear" aria-label="사용내역 지우기">지우기</button>
+  </div>
+  <label>상세 메모<input type="text" name="memo" autocomplete="off" maxlength="160" placeholder="예) 현장 4명 점심 (선택)"></label>
+</template>
 <dialog class="worklog-dialog" data-worklog-dialog>
       <form data-worklog-form autocomplete="off">
         <header class="worklog-dialog-head">

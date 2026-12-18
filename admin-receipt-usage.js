@@ -26,14 +26,16 @@ export function usageFields(container, summary) {
     for (const button of options.children) button.setAttribute("aria-pressed", String(button.textContent === value.usage));
     if (summary) summary.textContent = value.usage || (value.memo ? "메모 입력됨" : "선택 또는 직접 입력");
   }
+  function choose(value) {
+    usage.value = value;
+    sync();
+  }
+  host.querySelector(".usage-clear").onclick = () => choose("");
   for (const preset of presets) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = preset;
-    button.onclick = () => {
-      usage.value = usage.value.trim() === preset ? "" : preset;
-      sync();
-    };
+    button.onclick = () => choose(preset);
     options.append(button);
   }
   host.addEventListener("input", sync);
@@ -46,15 +48,28 @@ export function usageFields(container, summary) {
   return { set, read };
 }
 
-export function usageSummary(parent, row) {
+export function usageSummary(parent, row, onEdit) {
+  const summary = document.createElement(row.canFill ? "button" : "div");
+  summary.className = "usage-summary";
+  if (row.canFill) {
+    summary.type = "button";
+    summary.onclick = onEdit;
+    summary.setAttribute("aria-controls","bill-usage-editor");
+  }
   const tag = document.createElement("span");
   tag.className = row.usage ? "usage-label" : "usage-label is-empty";
   tag.textContent = row.usagePending ? "사용내역 저장 필요" : usageLabel(row.usage);
-  parent.append(tag);
+  summary.append(tag);
   if (row.memo) {
     const note = document.createElement("span");
     note.className = "usage-note";
     note.textContent = row.memo;
-    parent.append(note);
+    summary.append(note);
   }
+  if (!row.canFill) {
+    const hint = document.createElement("small");
+    hint.textContent = "등록자·계정 관리자만 수정 가능";
+    summary.append(hint);
+  }
+  parent.append(summary);
 }
