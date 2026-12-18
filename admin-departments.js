@@ -1,4 +1,5 @@
 import { addDays, dateKey, holidayName, parseDate, todayKey } from "./admin-calendar-dates.js";
+import { setupFactoryReceipts } from "./admin-factory-receipts.js";
 
 const endOf = entry => entry.endDate || entry.date;
 const covers = (entry, day) => entry.date <= day && day <= endOf(entry);
@@ -39,6 +40,8 @@ export function setupDepartmentCalendar(type, services) {
   root.append(document.getElementById("dept-calendar-template").content.cloneNode(true));
   const find = selector => root.querySelector(selector);
   const grid = find(".dept-grid"), items = find(".dept-items"), agenda = find(".dept-agenda");
+  const receipts = factory ? setupFactoryReceipts(root,services,selectDate) : null;
+  if (factory) find("[data-add-day]").lastChild.textContent="생산일보";
   const notice = find(".dept-notice"), search = find(".dept-search");
   const dialog = document.querySelector(`[data-${type}-dialog]`);
   const form = dialog.querySelector("form"), fields = form.elements;
@@ -112,21 +115,22 @@ export function setupDepartmentCalendar(type, services) {
       [row.title,row.drawingNumber,row.workers,row.category,row.location,row.memo,row.date]
         .filter(Boolean).join(" ").toLocaleLowerCase("ko").includes(query)));
     visible.sort((a,b)=>(full?b.date.localeCompare(a.date):0)||ordered(a,b));
+    const count=loaded?" · "+visible.length+"건":"";
     find(".dept-agenda-head h2").textContent = (full ? (factory?"전체 생산일보":"사무실 전체 일정") : dayLabel(selected))
-      + (loaded?" · "+visible.length+"건":"");
+      + (factory&&!full?"":count);
     let html = visible.map(card).join("");
     if (!html && loaded) {
       const next = !full && rows.filter(row=>matches(row)&&row.date>selected).sort((a,b)=>a.date.localeCompare(b.date)||ordered(a,b))[0];
       html = `<div class="dept-empty"><i data-lucide="${factory?"factory":"calendar-days"}"></i>
-        <strong>${full||filter!=="all"?"조건에 맞는 일정이 없습니다.":"이날은 등록된 일정이 없습니다."}</strong>
+        <strong>${full||filter!=="all"?"조건에 맞는 일정이 없습니다.":factory?"이날은 등록된 생산일보가 없습니다.":"이날은 등록된 일정이 없습니다."}</strong>
         ${next?`<button type="button" data-locate="${next.date}">다음 일정 · ${esc(dayLabel(next.date))}<br>${esc(next.title)}</button>`:""}
       </div>`;
     }
-    items.innerHTML = html;
+    items.innerHTML = (factory&&!full?'<h3 class="factory-jobs">생산일보'+count+'</h3>':"")+html;
     refreshIcons(items);
   }
 
-  function render() {
+  function render(resetting=false) {
     const full = mode === "list", today = todayKey();
     const view = full ? null : monthView(selected,rows);
     const scope = full ? rows : view.entries;
@@ -148,8 +152,11 @@ export function setupDepartmentCalendar(type, services) {
       grid.innerHTML = view.days.map(day=>renderDay({
         key:day.key,items:day.items.filter(matches).sort(ordered)
       },selected.slice(0,7),today)).join("");
-      find(".dept-caption").innerHTML = `<span><i></i>${status[0]}</span><span><i class="done"></i>${status[1]}</span><span><i class="red"></i>공휴일</span>`;
+      find(".dept-caption").innerHTML = `<span><i></i>${status[0]}</span><span><i class="done"></i>${status[1]}</span><span><i class="red"></i>공휴일</span>`
+        + (receipts&&services.canReadReceipts()?'<span class="factory-key"><i data-lucide="receipt-text"></i>영수증</span>':"");
+      if (receipts) refreshIcons(find(".dept-caption"));
     }
+    if (!resetting) receipts?.render(selected,full);
     renderAgenda();
   }
 
@@ -159,6 +166,10 @@ export function setupDepartmentCalendar(type, services) {
     render();
     const cell = grid.querySelector(`[data-day="${day}"]`);
     if (focus) cell?.focus({preventScroll:true});
+    if (receipts && find(".factory-item") && !document.querySelector("#sn-bills[open]")) {
+      find(".factory-day").scrollIntoView({block:"nearest"});
+      return;
+    }
     if (window.matchMedia("(max-width: 900px)").matches && agenda.getBoundingClientRect().top>window.innerHeight-195) {
       const move = Math.min(Math.max(0,cell.getBoundingClientRect().top-95),agenda.getBoundingClientRect().top-window.innerHeight+235);
       if (move>0) window.scrollBy({top:move,behavior:"instant"});
@@ -176,6 +187,7 @@ export function setupDepartmentCalendar(type, services) {
   }
   function reload() {
     if (busy) return Promise.resolve(false);
+    receipts?.reload();
     if (!loaded) message("일정을 불러오는 중…");
     return loader.run({
       load:()=> {
@@ -315,12 +327,13 @@ export function setupDepartmentCalendar(type, services) {
       return true;
     },
     reload,
+    receiptSaved(row){receipts?.saved(row)},
     reset(){
       generation++;loader.invalidate();lock(false);
       if(dialog.open)dialog.close();
       form.reset();editing=null;search.value="";
       selected=todayKey();filter="all";mode="calendar";refreshed=0;loaded=false;rows=[];
-      message("");errorBox.textContent="";render();
+      message("");errorBox.textContent="";receipts?.reset();render(true);
     }
   };
 }

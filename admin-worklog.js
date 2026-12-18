@@ -108,7 +108,7 @@ function previewEntries() {
   ];
 }
 
-export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcons }) {
+export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcons, onReceiptSaved }) {
   const calendar = document.querySelector("[data-worklog-calendar]");
   const list = document.querySelector("[data-worklog-list]");
   const monthLabel = document.querySelector("[data-worklog-month-label]");
@@ -1268,6 +1268,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       Object.assign(row,{usage:data.usage,memo:data.memo,usageRevision:data.usageRevision});
       delete row.usagePending;delete row.unsaved;
       editor.close();drawBills();
+      onReceiptSaved?.(row);
       billEl("status").textContent="사용내역을 저장했습니다.";
     }catch(error){if(current===target&&editing===row)editStatus.textContent=error.message}
     finally{lockBill(false)}
@@ -1313,6 +1314,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       if(current!==target)return;
       row.amount=result.amount;
       correction.close();drawBills();cumulative();
+      onReceiptSaved?.(row);
       billEl("status").textContent=won(row.amount)+"을 저장했습니다.";
     }catch(error){notice.textContent=error.message}
     finally{lockBill(false);savePrice.disabled=false}
@@ -1320,7 +1322,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   const viewerPrice=document.createElement("button");
   viewerPrice.type="button";viewerPrice.className="primary-button";viewerPrice.hidden=true;
   viewerPrice.textContent="금액 입력";viewer.querySelector("div").after(viewerPrice);
-  function drawBills(){
+  function drawBills(focusKey){
     const all=current.rows;
     const box=billEl("list");
     const thumbnails=new Map([...box.querySelectorAll("img")].map(img=>[img.parentElement.href,img]));
@@ -1416,6 +1418,10 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
         fill.onclick=()=>editPrice(r);actions.append(fill);
       }
       card.append(link,actions,save);box.append(card);
+      if(r.key===focusKey){
+        link.focus({preventScroll:true});
+        card.scrollIntoView({block:"center"});
+      }
     }
   }
   const outingBill={id:"outing",title:"외근·기타 카드 영수증"};
@@ -1423,11 +1429,17 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
   document.querySelectorAll("[data-card-expense]").forEach(button=>{
     button.onclick=()=>openBills(button.dataset.cardExpense==="factory"?factoryBill:outingBill,todayKey());
   });
-  billEl("factory").onclick=()=>openBills(factoryBill,todayKey());
+  function openFactoryBills(day,focusKey,onDayChange){
+    return openBills(factoryBill,day,{focusKey,onDayChange});
+  }
   billEl("date").onchange=event=>{
     const input=event.target;
     if(busy||!input.value||!input.validity.valid||input.value.length!==10){input.value=current.day;return;}
-    if(input.value!==current.day)openBills(current.entryId==="outing"?outingBill:factoryBill,input.value);
+    if(input.value!==current.day){
+      const {entryId,onDayChange}=current;
+      onDayChange?.(input.value);
+      openBills(entryId==="outing"?outingBill:factoryBill,input.value,{onDayChange});
+    }
   };
   function openMonthBills(month,missingOnly=false,titles,usageFilter=null){
     return openBills(null,null,{month,missingOnly,titles,usageFilter});
@@ -1442,7 +1454,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     const day=standalone?cardDate:state.selectedDate,month=options.month||dateKey(state.visibleMonth).slice(0,7);
     const url=receiptApi+(entry?"&day="+day+"&entryId="+encodeURIComponent(entry.id):"&month="+month);
     current={url,rows:[],entryId:entry?.id,day,month,seq:0,titles:options.titles,missingOnly:!!options.missingOnly,
-      usageFilter:options.usageFilter??null,usageAvailable:true};
+      usageFilter:options.usageFilter??null,usageAvailable:true,onDayChange:options.onDayChange};
     bills.scrollTop=0;
     cumulative();
     billEl("title").textContent=standalone?entry.title:entry?"영수증 등록":month+" 영수증";
@@ -1456,7 +1468,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       if(token!==epoch)return;
       current.usageAvailable=data.usageAvailable!==false;
       current.rows=[...new Map([...data.rows,...current.rows].map(r=>[r.key,r])).values()];syncBillTotal();
-      drawBills();billEl("status").textContent="";
+      drawBills(options.focusKey);billEl("status").textContent="";
     }catch(error){if(token===epoch)billEl("status").textContent=error.message;}
   }
   billEl("month").onclick=()=>openBills(null);
@@ -1516,6 +1528,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       current.usageFilter=null;
       if(row.usagePending)row.unsaved=details;
       if(!current.rows.some(r=>r.key===row.key))current.rows.unshift(row);syncBillTotal();clearBill();drawBills();cumulative();
+      onReceiptSaved?.(row);
       billEl("status").textContent=row.usagePending?"사진 저장 완료 · 사용내역을 다시 저장해 주세요.":"영수증을 저장했습니다.";
       if(row.usagePending)retryRow=row;
     }catch(e){if(token===epoch)billEl("status").textContent=e.message+" · 저장 내역을 확인한 뒤 다시 시도하세요.";}
@@ -1752,7 +1765,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       if (!state.loaded) await reload();
       else {refreshBillTotals();refreshLeave();if(!state.preview)teams.load();}
     },
-    reload,refreshLeave,openMonthBills,
+    reload,refreshLeave,openMonthBills,openFactoryBills,
     enablePreview() {
       state.preview = true;
       state.loaded = false;

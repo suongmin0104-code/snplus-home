@@ -235,8 +235,12 @@ async function receipts(req,res,auth) {
       return sendJson(res,200,{ok:true,counts});
     }
     const month=String(q.month||"");
-    if(!/^\d{4}-\d\d$/.test(month) && !(/^\d{4}-\d\d-\d\d$/.test(day)&&(standalone||isWorklogId(entry))))return fail("날짜를 확인하세요.");
-    const byMonth=/^\d{4}-\d\d$/.test(month);
+    const byMonth=/^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+    if(!byMonth && (month || !/^\d{4}-\d\d-\d\d$/.test(day)))return fail("날짜를 확인하세요.");
+    if((!byMonth || entry) && !standalone && !isWorklogId(entry))return fail("일정을 확인하세요.");
+    // The factory calendar needs only its own receipts. Filter before looking
+    // up corrected amounts or attaching monthly usage notes.
+    const allSites=byMonth&&!entry;
     const prefix=receiptRoot+(byMonth?month+"-":day+"/"+(links.joined.has(siteId)?"":entry+"/"));
     let cursor;const rows=[];
     do{
@@ -244,7 +248,7 @@ async function receipts(req,res,auth) {
       for(const file of page.blobs){
         const key=file.pathname.slice(receiptRoot.length);
         const m=parseReceipt(key);
-        if(canRead(m)&&(byMonth||m[2]===siteId))rows.push({key,canFill:canFill(m),date:m[1],entry:m[2],author:Buffer.from(m[4],"base64url").toString(),amount:Number(m[5]),time:file.uploadedAt});
+        if(canRead(m)&&(allSites||m[2]===siteId))rows.push({key,canFill:canFill(m),date:m[1],entry:m[2],author:Buffer.from(m[4],"base64url").toString(),amount:Number(m[5]),time:file.uploadedAt});
       }
       cursor=page.hasMore?page.cursor:undefined;
     }while(cursor);

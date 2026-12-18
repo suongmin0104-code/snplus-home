@@ -92,6 +92,7 @@
   margin-top:12px;
   padding:0 12px;
 }
+.receipt-card:has(a:focus) { border-color:#087564; box-shadow:0 0 0 2px #08756430; }
 #bill-list .receipt-card a:not([download]) { border:0; line-height:1.45; color:var(--sn-deep); }
 #bill-list .receipt-card img { width:clamp(74px,21vw,92px); height:108px; background:#f0f4f6; }
 .receipt-card a>span { min-width:0; }

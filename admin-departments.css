@@ -200,3 +200,83 @@
   .dept-dots { font-size:11px; gap:1px; }
   .dept-edit .operation-field:has(input[type="date"]) { grid-column:1/-1; }
 }
+
+/* Factory receipts use the card date, independent of the job status filters. */
+.dept[data-module-view="production"] {
+  --receipt:#854606;
+  --receipt-light:#fff3d9;
+}
+.factory-key, .factory-mark { color:var(--receipt); }
+.dept .factory-key { gap:3px; }
+.factory-key svg,.factory-mark svg { width:14px; height:14px; flex:none; }
+.factory-mark {
+  display:inline-flex; align-items:center; justify-content:center; gap:3px;
+  max-width:100%; border-radius:6px; padding:3px 6px; line-height:1.15;
+  background:var(--receipt-light); font-weight:800; font-size:13px; white-space:nowrap;
+}
+.factory-day,.factory-month {
+  border:1px solid #efdcb9; background:#fff; border-radius:12px;
+  font-size:15px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums;
+}
+.factory-day { margin-bottom:18px; scroll-margin:162px 0 24px; }
+.factory-month { margin-top:12px; }
+.factory-day button,.factory-month button,.factory-day summary,.factory-month summary {
+  padding:10px 12px; min-height:46px; width:100%; cursor:pointer;
+  font-size:15px; text-align:left; line-height:1.45;
+}
+.factory-open,.factory-day .factory-open span,.factory-month summary {
+  display:flex; gap:6px; align-items:center; flex-wrap:wrap;
+}
+.factory-open,.factory-month summary {
+  background:#fff7e8; color:var(--receipt); border-radius:11px;
+  font-weight:750; list-style:none;
+}
+.dept .factory-open { background:#fff7e8; }
+.factory-day .factory-open svg { width:18px; height:18px; }
+.factory-day .factory-open b,.factory-month summary b { margin-left:auto; font-size:16px; }
+.factory-month summary::-webkit-details-marker { display:none; }
+.factory-month summary::after {
+  content:""; width:7px; height:7px; border:solid currentColor;
+  border-width:0 2px 2px 0; transform:rotate(45deg); margin:0 4px 4px;
+}
+.factory-month[open] summary::after { transform:rotate(225deg); margin:4px 4px 0; }
+.factory-month[open] summary,.factory-day .factory-open:not(:last-child) { border-radius:11px 11px 0 0; }
+.factory-day p,.factory-month p {
+  color:#854606; margin:0; padding:8px 12px; font-size:13px; font-weight:550;
+}
+.factory-day .factory-item,.factory-month button {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 10px;
+  color:#16374b; background:white; font-weight:700;
+  align-items:center; border-top:1px solid #f1eadf;
+}
+.factory-day .factory-item:last-child,.factory-month button:last-child,
+.factory-day .factory-retry { border-radius:0 0 11px 11px; }
+.factory-month button { grid-template-columns:auto minmax(0,1fr) auto; }
+.factory-month button[aria-pressed="true"] { background:var(--dept-light); color:var(--dept-ink); }
+.factory-month button span:last-child { text-align:right; }
+.factory-month small { display:block; font-size:13px; color:var(--receipt); }
+.factory-day .factory-item small {
+  grid-column:1/-1; font-size:14px; font-weight:500; color:#526673;
+}
+.factory-day summary,.factory-day .factory-retry {
+  font-size:14px; text-align:center; font-weight:700; color:var(--receipt);
+}
+.factory-day .factory-retry { text-decoration:underline; }
+.dept .factory-jobs { margin:0 0 1px; font-size:16px; letter-spacing:-.035em; }
+@media(hover:hover) {
+  .factory-day button:hover,.factory-month button:hover,.factory-month summary:hover { background:var(--receipt-light); }
+}
+@media(max-width:680px) {
+  .factory-mark { font-size:12px; padding:2px 3px; gap:1px; }
+  .factory-mark svg { width:12px; height:12px; }
+  .dept[data-module-view="production"] .dept-caption { gap:11px; flex-wrap:wrap; }
+  .factory-month { margin:10px 2px 0; }
+  .factory-month button,.factory-month summary { padding:10px 8px; font-size:14px; }
+  .factory-month summary b { font-size:15px; }
+  .factory-day { scroll-margin-bottom:88px; }
+}
+@media(max-width:359px) {
+  .factory-mark { font-size:11px; padding:2px 1px; }
+  .dept[data-module-view="production"] .dept-caption { gap:6px; }
+  .factory-day button,.factory-month button { padding:9px 7px; font-size:14px; }
+}

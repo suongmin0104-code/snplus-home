@@ -148,7 +148,7 @@ function previewData() {
   };
 }
 
-export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthorized, openEstimateDocument }) {
+export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthorized, openEstimateDocument, openFactoryBills, canReadReceipts }) {
   const state = {
     preview: false,
     estimate: { entries: [], loaded: false, selectedDate: todayKey(), visibleMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
@@ -365,6 +365,7 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
   const calendars = new Map(["production", "office"].map(type => [
     type, setupDepartmentCalendar(type, {
       fetchJson, showToast, refreshIcons, handleError, newId, escapeHtml,
+      openFactoryBills, canReadReceipts,
       loader: createSingleFlightLoader(),
       preview: () => state.preview ? previewData()[type] : null
     })
@@ -772,6 +773,9 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
         renderEstimates();
       }
       return true;
+    },
+    receiptSaved(row) {
+      if (row.entry === "factory") calendars.get("production").receiptSaved(row);
     },
     async activate(moduleName) {
       if (moduleName === "estimate") {

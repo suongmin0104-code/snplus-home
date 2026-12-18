@@ -745,6 +745,7 @@ const documentEditor = setupDocumentEditor({
 worklog = setupWorklog({
   fetchJson,
   showToast,
+  onReceiptSaved: row => operations?.receiptSaved(row),
   onUnauthorized: () => {
     setAuthState("login");
     showToast("보안 세션이 만료되었습니다.");
@@ -755,6 +756,8 @@ operations = setupOperations({
   fetchJson,
   showToast,
   refreshIcons,
+  openFactoryBills: worklog.openFactoryBills,
+  canReadReceipts: () => canUsePermission("worklog"),
   openEstimateDocument: (entry) => documentEditor.open("estimate", entry.document),
   onUnauthorized: (error) => {
     if (error?.status === 401) {
