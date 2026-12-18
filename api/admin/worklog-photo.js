@@ -70,6 +70,15 @@ function safeFileName(value) {
 
 const receiptTypes={jpg:"image/jpeg",png:"image/png",webp:"image/webp",heic:"image/heic",heif:"image/heif",avif:"image/avif"};
 const receiptRoot = "admin-receipts/v1/";
+function usageError(operation,error) {
+  const stage=error?.stage || "READ";
+  // Do not log the storage URL, receipt key, author or the submitted text.
+  console.warn("RECEIPT_USAGE_FAILED",operation,stage,error?.cause?.constructor?.name || error?.constructor?.name);
+  if(stage==="VERIFY")return "저장 결과를 확인하지 못했습니다. 사진을 다시 올리지 말고 사용내역 저장을 한 번 더 눌러 주세요.";
+  if(stage==="BUSY")return "같은 날짜의 영수증이 여러 건 변경됐습니다. 사용내역 저장을 다시 눌러 주세요.";
+  if(stage==="READ")return "기존 사용내역을 불러오지 못했습니다. 입력한 내용을 유지하고 있으니 잠시 후 다시 저장해 주세요.";
+  return "사용내역을 저장하지 못했습니다. 입력한 내용을 유지하고 있으니 잠시 후 다시 저장해 주세요.";
+}
 const receiptPattern = /^(\d{4}-\d{2}-\d{2})\/(factory|outing|[A-Za-z0-9_-]{8,80})\/([a-f0-9]{64})\/([A-Za-z0-9_-]{1,200})\.(\d{1,10})\.([a-f0-9-]{36})\.(jpg|heic|heif|png|webp|avif)$/;
 async function receipts(req,res,auth) {
   const {user,config}=auth;
@@ -115,7 +124,7 @@ async function receipts(req,res,auth) {
         const result=await saveUsage(key,usage,data.usageRevision,actor);
         if(!result)return fail("다른 사용자가 먼저 수정했습니다. 영수증 목록을 다시 열어 확인하세요.",409);
         return sendJson(res,200,{ok:true,...result});
-      }catch{return fail("사용내역을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.",503)}
+      }catch(error){return fail(usageError("edit",error),503)}
     }
     const raw=String(req.headers["x-amount"]||"");
     if(!/^[1-9]\d{0,9}$/.test(raw))return fail("1원 이상 입력하세요.");
@@ -254,7 +263,7 @@ async function receipts(req,res,auth) {
     }while(cursor);
     const [,usageAvailable]=await Promise.all([
       fillAmounts(rows,prefix.slice(receiptRoot.length)),
-      fillUsage(rows).then(()=>true,()=>false)
+      fillUsage(rows).then(()=>true,error=>{usageError("list",error);return false})
     ]);
     return sendJson(res,200,{ok:true,rows,usageAvailable,owner:user.role==="owner"});
   }
@@ -322,7 +331,7 @@ async function receipts(req,res,auth) {
   let usage={usage:"",memo:"",usageRevision:""};
   if(details?.usage||details?.memo){
     // The image already exists. Let the user retry only the details, never the upload.
-    try{usage=await saveUsage(key,details,"",actor)}catch{usage=null}
+    try{usage=await saveUsage(key,details,"",actor)}catch(error){usageError("upload",error);usage=null}
   }
   if(paths.length)try{await del(paths)}catch{console.warn("receipt temporary cleanup failed")}
   return sendJson(res,200,{ok:true,key,canFill:true,date:day,entry,author:user.name,amount:Number(amount),

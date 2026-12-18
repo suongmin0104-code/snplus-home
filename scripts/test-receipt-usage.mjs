@@ -4,30 +4,42 @@ import { randomUUID, createHash } from "node:crypto";
 import { usageGroups } from "../admin-receipt-usage.js";
 import { factoryMonth } from "../admin-factory-receipts.js";
 
-// Exercise the deployed handler with private, conditional writes and short pages.
+// Exercise the deployed handler with private, create-only writes and short pages.
 const files=new Map(), monthly="admin-receipt-usage/v1/";
 const seed=(path,value)=>files.set(path,Buffer.from(typeof value==="string"?value:JSON.stringify(value)));
 const meta=pathname=>({pathname,uploadedAt:new Date(0),size:files.get(pathname).length,
   etag:createHash("sha256").update(files.get(pathname)).digest("hex")});
 let failUsage=false,failRead=false;
+let noUsageEtag=false,dropReply=false,failNextWrite=false,failConfirmation=false;
+let lastWrite,writeAttempts=0;
 globalThis.store={
   async get(key,options){
     if(key.startsWith(monthly)){
       assert.equal(options.useCache,false);
-      if(failRead)throw Error("read unavailable");
+      if(failRead||(failConfirmation&&key===lastWrite))throw Error("read unavailable");
+      if(noUsageEtag&&files.has(key))return {stream:new Response(files.get(key)).body,blob:{etag:""}};
     }
     return files.has(key)?{stream:new Response(files.get(key)).body,blob:meta(key)}:null;
   },
   async list({prefix="",cursor="0"}){
+    if(failRead&&prefix.startsWith(monthly))throw Error("listing unavailable");
     const paths=[...files.keys()].filter(path=>path.startsWith(prefix)).sort();
     const end=Number(cursor)+2;
     return {blobs:paths.slice(Number(cursor),end).map(meta),hasMore:end<paths.length,cursor:String(end)};
   },
   async put(path,value,options){
     assert.equal(options.access,"private");assert.equal(options.addRandomSuffix,false);
-    if(failUsage&&path.startsWith(monthly))throw Error("write unavailable");
+    if(path.startsWith(monthly)){
+      writeAttempts++;
+      if(options.allowOverwrite||options.ifMatch)throw Error("usage overwrites unavailable");
+      if(failUsage||failNextWrite){failNextWrite=false;throw Error("write unavailable")}
+    }
     if(files.has(path)&&(!options.allowOverwrite||options.ifMatch!==meta(path).etag))throw Error("version");
     files.set(path,Buffer.from(value));
+    if(path.startsWith(monthly)){
+      lastWrite=path;
+      if(dropReply){dropReply=false;throw Error("response lost")}
+    }
     return meta(path);
   },
   async del(keys){for(const path of [keys].flat())files.delete(path)}
@@ -60,6 +72,60 @@ const add=(entryId,amount,headers={},status=200)=>call({entryId,day,direct:"1"},
 const edit=(row,usage,memo="",user=a,status=200)=>call({key:row.key,usage:"1"},
   {user,body:{usage,memo,usageRevision:row.usageRevision},status});
 const rows=async(user=a)=>(await call({month},{user})).rows;
+{
+  // A saved photo with a price but no category, alongside older monthly data.
+  const initial=new Map(files);
+  const snack=await add(field,6900);
+  const older=await add("factory",12300);
+  const otherDate=await call({entryId:"outing",day:"2026-12-11",direct:"1"},{body:image,headers:{"x-amount":"7000"}});
+  const legacyFile=monthly+month+".json";
+  seed(legacyFile,{
+    [older.key]:{usage:"식대",memo:"점심",usageRevision:"previous"},
+    [otherDate.key]:{usage:"교통비",memo:"출장",usageRevision:"other"}
+  });
+  const original=Buffer.from(files.get(legacyFile));
+  noUsageEtag=true;
+  const first=await edit(snack,"간식");
+  const reload=(await call({day,entryId:field})).rows.find(r=>r.key===snack.key);
+  assert.equal(reload.usage,"간식");assert.equal(reload.amount,6900);
+  assert.equal(reload.usageRevision,first.usageRevision);
+  assert.equal((await rows()).find(r=>r.key===older.key).memo,"점심");
+  assert.equal((await rows()).find(r=>r.key===otherDate.key).usage,"교통비");
+  assert.ok(!Object.hasOwn(JSON.parse(files.get(lastWrite)),otherDate.key));
+  assert.deepEqual(files.get("admin-receipts/v1/"+snack.key),image);
+  noUsageEtag=false;
+  const once=writeAttempts;
+  assert.equal((await edit(snack,"간식")).usageRevision,first.usageRevision);
+  assert.equal(writeAttempts,once);
+  failNextWrite=true;
+  const second=await edit(reload,"간식","현장");
+  assert.equal(writeAttempts,once+2);
+  dropReply=true;
+  const third=await edit({...reload,...second},"식대","두 명");
+  assert.equal(writeAttempts,once+3);
+  assert.equal(third.memo,"두 명");
+  lastWrite=null;failConfirmation=true;
+  const uncertain=await edit({...reload,...third},"주유","",a,503);
+  assert.match(uncertain.message,/저장 결과/);
+  failConfirmation=false;
+  const verified=await edit({...reload,...third},"주유");
+  assert.equal(writeAttempts,once+4);
+  assert.equal(verified.usage,"주유");
+  const version={...reload,...verified};
+  const race=await Promise.all(["공구비","운반비"].map(async usage=>{
+    const res={setHeader(){},end(){}};
+    await handler({method:"POST",query:{receipt:"1",usage:"1",key:version.key},
+      body:{usage,memo:"",usageRevision:version.usageRevision},headers:{cookie:cookie(a),"content-type":"application/json"}},res);
+    return res.statusCode;
+  }));
+  assert.deepEqual(race.slice().sort(),[200,409]);
+  assert.equal((await rows()).find(r=>r.key===snack.key).usage,["공구비","운반비"][race.indexOf(200)]);
+  await edit({...older,usageRevision:"previous"},"");
+  assert.equal((await rows()).find(r=>r.key===older.key).usage,"");
+  assert.deepEqual(files.get(legacyFile),original);
+  files.clear();for(const [key,value] of initial)files.set(key,value);
+  console.log("Existing receipts without ETags, legacy data, response loss, retries, verification and race handling passed.");
+}
 const meal=await add(field,30000,tagged(" 식대 "," 점심 3명 "));
 assert.equal(meal.usage,"식대");assert.equal(meal.memo,"점심 3명");
 assert.ok(meal.usageRevision);
