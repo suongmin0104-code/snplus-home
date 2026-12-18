@@ -388,6 +388,7 @@ refreshIcons();
 const modulePermissions = {
   dashboard: "",
   production: "production",
+  office: "worklog",
   inventory: "inventory",
   estimate: "estimate",
   tax: "tax",
@@ -727,7 +728,7 @@ function showModule(moduleName) {
   window.scrollTo({ top: 0, behavior: "instant" });
   if (requested === "dashboard") {scheduleCosts();refreshStorage();if(body.dataset.authState==="authenticated")worklog?.refreshLeave();}
   if (viewName === "tasks") worklog?.activate(requested === "teams");
-  if (["estimate", "production", "inventory"].includes(requested)) operations?.activate(requested);
+  if (["estimate", "production", "office", "inventory"].includes(requested)) operations?.activate(requested);
   if (requested === "users") userManagement?.activate();
 }
 
@@ -1007,7 +1008,7 @@ document.querySelector("[data-refresh]")?.addEventListener("click", async (event
       refreshStorage(true);
     } else if (state.currentModule === "tasks" || state.currentModule === "teams") {
       await worklog.reload({ notify: true });
-    } else if (["estimate", "production", "inventory"].includes(state.currentModule)) {
+    } else if (["estimate", "production", "office", "inventory"].includes(state.currentModule)) {
       const refreshed = await operations.reload(state.currentModule);
       if (refreshed) showToast("현재 업무를 새로 확인했습니다.");
     } else if (state.currentModule === "users") {

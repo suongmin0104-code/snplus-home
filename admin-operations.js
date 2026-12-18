@@ -1,21 +1,7 @@
+import { dateKey, parseDate, todayKey } from "./admin-calendar-dates.js";
+import { setupDepartmentCalendar } from "./admin-departments.js";
+
 const MAX_UPLOAD_BYTES = 1.8 * 1024 * 1024;
-
-function pad(value) {
-  return String(value).padStart(2, "0");
-}
-
-function dateKey(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-function parseDate(value) {
-  const [year, month, day] = String(value).split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
-function todayKey() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
-}
 
 function newId(prefix) {
   return globalThis.crypto?.randomUUID?.() || `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -151,6 +137,7 @@ function previewData() {
         updatedAt: new Date().toISOString()
       }
     ],
+    office: [{id:"preview-office-01",title:"납품 일정 협의",category:"회의",date:today,time:"10:30",workers:"영업팀",location:"회의실",done:false}],
     production: [
       { id: "preview-production-a", date: today, title: "난간 프레임 제작", drawingNumber: "SN-EXAMPLE-01", workers: "생산팀", shipped: false, memo: "용접 상태와 치수를 확인했습니다.", updatedAt: new Date().toISOString() }
     ],
@@ -165,11 +152,9 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
   const state = {
     preview: false,
     estimate: { entries: [], loaded: false, selectedDate: todayKey(), visibleMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
-    production: { entries: [], loaded: false, filter: "all" },
     inventory: { items: [], movements: [], summary: null, loaded: false, formPhoto: null, pendingPhoto: null }
   };
   const estimateLoader = createSingleFlightLoader();
-  const productionLoader = createSingleFlightLoader();
   const inventoryLoader = createSingleFlightLoader();
 
   const estimateDialog = document.querySelector("[data-estimate-dialog]");
@@ -183,10 +168,6 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
   const estimatePreviewEdit = document.querySelector("[data-estimate-preview-edit]");
   let estimatePreviewEntry = null;
   let estimatePreviewObjectUrl = "";
-  const productionDialog = document.querySelector("[data-production-dialog]");
-  const productionForm = document.querySelector("[data-production-form]");
-  const productionDelete = document.querySelector("[data-production-delete]");
-  const productionSubmit = document.querySelector("[data-production-submit]");
   const inventoryDialog = document.querySelector("[data-inventory-dialog]");
   const inventoryForm = document.querySelector("[data-inventory-form]");
   const inventoryDelete = document.querySelector("[data-inventory-delete]");
@@ -381,71 +362,13 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
     if (estimatePreviewLoading) estimatePreviewLoading.hidden = true;
   });
 
-  function updateProductionStats(summary = null) {
-    const today=todayKey();
-    const values = summary || {
-      total: state.production.entries.length,
-      today: state.production.entries.filter((entry) => entry.date === today).length,
-      waiting: state.production.entries.filter((entry) => !entry.shipped).length,
-      shipped: state.production.entries.filter((entry) => entry.shipped).length
-    };
-    Object.entries(values).forEach(([key, value]) => {
-      const output = document.querySelector(`[data-production-stat="${key}"]`);
-      if (output) output.textContent = `${value}건`;
-    });
-  }
-
-  function productionEntryMarkup(entry) {
-    const drawing = entry.drawingNumber ? `<span><i data-lucide="file-text"></i>${escapeHtml(entry.drawingNumber)}</span>` : "";
-    const workers = entry.workers ? `<span><i data-lucide="users"></i>${escapeHtml(entry.workers)}</span>` : "";
-    return `<article class="production-entry"><div class="production-date"><strong>${escapeHtml(entry.date.slice(5).replace("-", "."))}</strong><small>${entry.shipped ? "생산완료" : "생산중"}</small></div><div class="production-copy"><div><span class="operation-status ${entry.shipped ? "is-completed" : "is-estimating"}">${entry.shipped ? "생산완료" : "생산중"}</span><strong>${escapeHtml(entry.title)}</strong></div><p>${drawing}${workers}</p>${entry.memo ? `<small>${escapeHtml(entry.memo)}</small>` : ""}</div><button class="operation-edit" type="button" data-production-edit="${escapeHtml(entry.id)}" aria-label="생산일보 수정"><i data-lucide="pencil"></i></button></article>`;
-  }
-
-  function renderProduction(summary = null) {
-    const list = document.querySelector("[data-production-list]");
-    if (!list) return;
-    const entries = state.production.entries
-      .filter((entry) => state.production.filter === "all" || (state.production.filter === "shipped" ? entry.shipped : !entry.shipped))
-      .sort((left, right) => `${right.date}${right.updatedAt}`.localeCompare(`${left.date}${left.updatedAt}`));
-    list.innerHTML = entries.length
-      ? entries.map(productionEntryMarkup).join("")
-      : `<div class="operation-empty"><i data-lucide="factory"></i><strong>표시할 생산일보가 없습니다.</strong><span>생산 작업을 등록하거나 필터를 변경해 주세요.</span></div>`;
-    updateProductionStats(summary);
-    refreshIcons(list);
-  }
-
-  function loadProduction() {
-    return productionLoader.run({
-      load: () => state.preview
-        ? Promise.resolve({ entries: previewData().production, summary: null })
-        : fetchJson("/api/admin/operations?type=production"),
-      apply: (payload) => {
-        state.production.entries = payload.entries || [];
-        state.production.loaded = true;
-        renderProduction(payload.summary);
-      },
-      onError: (error) => handleError(error, "생산일보를 불러오지 못했습니다.")
-    });
-  }
-
-  function openProduction(entry = null) {
-    productionForm.reset();
-    const values = entry || { id: newId("production"), date: todayKey(), shipped: false };
-    Object.entries(values).forEach(([key, value]) => {
-      const field = productionForm.elements.namedItem(key);
-      if (!field || typeof value === "object") return;
-      if (field.type === "checkbox") field.checked = Boolean(value);
-      else field.value = value ?? "";
-    });
-    productionDialog.querySelector("[data-production-dialog-title]").textContent = entry ? "생산일보 수정" : "생산일보 등록";
-    productionDelete.hidden = !entry || state.preview;
-    productionDialog.showModal();
-    window.setTimeout(() => productionForm.elements.namedItem("title")?.focus(), 50);
-  }
-
-  function closeProduction() {
-    productionDialog.close();
-  }
+  const calendars = new Map(["production", "office"].map(type => [
+    type, setupDepartmentCalendar(type, {
+      fetchJson, showToast, refreshIcons, handleError, newId, escapeHtml,
+      loader: createSingleFlightLoader(),
+      preview: () => state.preview ? previewData()[type] : null
+    })
+  ]));
 
   function inventoryPhotoUrl(photo) {
     return photo?.previewUrl || (photo?.path ? `/api/admin/inventory-photo?path=${encodeURIComponent(photo.path)}` : "");
@@ -697,58 +620,6 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
     } catch (error) { handleError(error, "견적 일정을 삭제하지 못했습니다."); }
   });
 
-  document.querySelector("[data-production-list]")?.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-production-edit]");
-    if (button) openProduction(state.production.entries.find((entry) => entry.id === button.dataset.productionEdit) || null);
-  });
-  document.querySelectorAll("[data-production-filter]").forEach((button) => button.addEventListener("click", () => {
-    state.production.filter = button.dataset.productionFilter;
-    document.querySelectorAll("[data-production-filter]").forEach((item) => item.classList.toggle("is-active", item === button));
-    renderProduction();
-  }));
-  document.querySelectorAll('[data-operation-new="production"]').forEach((button) => button.addEventListener("click", () => openProduction()));
-  document.querySelectorAll("[data-production-close]").forEach((button) => button.addEventListener("click", closeProduction));
-  closeOnBackdrop(productionDialog, closeProduction);
-
-  productionForm?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (!productionForm.reportValidity() || state.preview) return;
-    setButtonBusy(productionSubmit, true, "저장 중");
-    try {
-      const result = await fetchJson("/api/admin/operations", { method: "POST", body: JSON.stringify({ type: "production", id: formValue(productionForm, "id"), title: formValue(productionForm, "title"), date: formValue(productionForm, "date"), drawingNumber: formValue(productionForm, "drawingNumber"), workers: formValue(productionForm, "workers"), shipped: productionForm.elements.namedItem("shipped").checked, memo: formValue(productionForm, "memo") }) });
-      if (!result.entry) throw new Error("저장된 생산일보를 확인하지 못했습니다.");
-      const hasSnapshot = state.production.loaded;
-      productionLoader.invalidate();
-      closeProduction();
-      if (hasSnapshot) {
-        state.production.entries = upsertSorted(state.production.entries, result.entry, compareOperationEntries);
-        renderProduction();
-      } else {
-        await loadProduction();
-      }
-      showToast("생산일보를 저장했습니다.");
-    } catch (error) { handleError(error, "생산일보를 저장하지 못했습니다."); }
-    finally { setButtonBusy(productionSubmit, false); }
-  });
-
-  productionDelete?.addEventListener("click", async () => {
-    const id = formValue(productionForm, "id");
-    if (!id || !window.confirm("이 생산일보를 삭제할까요?")) return;
-    try {
-      await fetchJson(`/api/admin/operations?type=production&id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      const hasSnapshot = state.production.loaded;
-      productionLoader.invalidate();
-      closeProduction();
-      if (hasSnapshot) {
-        state.production.entries = state.production.entries.filter((entry) => entry.id !== id);
-        renderProduction();
-      } else {
-        await loadProduction();
-      }
-      showToast("생산일보를 삭제했습니다.");
-    } catch (error) { handleError(error, "생산일보를 삭제하지 못했습니다."); }
-  });
-
   document.querySelector("[data-inventory-list]")?.addEventListener("click", (event) => {
     const edit = event.target.closest("[data-inventory-edit]");
     if (edit) {
@@ -907,10 +778,7 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
         if (!state.estimate.loaded) return loadEstimates();
         return true;
       }
-      if (moduleName === "production") {
-        if (!state.production.loaded) return loadProduction();
-        return true;
-      }
+      if (calendars.has(moduleName)) return calendars.get(moduleName).activate();
       if (moduleName === "inventory") {
         if (!state.inventory.loaded) return loadInventory();
         return true;
@@ -927,34 +795,31 @@ export function setupOperations({ fetchJson, showToast, refreshIcons, onUnauthor
         }
         return loadEstimates();
       }
-      if (moduleName === "production") return loadProduction();
+      if (calendars.has(moduleName)) return calendars.get(moduleName).reload();
       if (moduleName === "inventory") return loadInventory();
       return false;
     },
     enablePreview() {
       estimateLoader.invalidate();
-      productionLoader.invalidate();
+      calendars.forEach(calendar => calendar.reset());
       inventoryLoader.invalidate();
       state.preview = true;
       state.estimate.loaded = false;
-      state.production.loaded = false;
       state.inventory.summary = null;
       state.inventory.loaded = false;
     },
     reset() {
       estimateLoader.invalidate();
-      productionLoader.invalidate();
+      calendars.forEach(calendar => calendar.reset());
       inventoryLoader.invalidate();
       state.estimate.entries = [];
       state.estimate.loaded = false;
-      state.production.entries = [];
-      state.production.loaded = false;
       state.inventory.items = [];
       state.inventory.movements = [];
       state.inventory.summary = null;
       state.inventory.loaded = false;
-      document.querySelectorAll("[data-estimate-calendar],[data-estimate-list],[data-production-list],[data-inventory-list],[data-inventory-movements]").forEach(node=>node.replaceChildren());
-      [estimateDialog, estimatePreviewDialog, productionDialog, inventoryDialog, movementDialog].forEach((dialog) => { if (dialog?.open) dialog.close(); });
+      document.querySelectorAll("[data-estimate-calendar],[data-estimate-list],[data-inventory-list],[data-inventory-movements]").forEach(node=>node.replaceChildren());
+      [estimateDialog, estimatePreviewDialog, inventoryDialog, movementDialog].forEach((dialog) => { if (dialog?.open) dialog.close(); });
       revokePendingPhoto();
     }
   };

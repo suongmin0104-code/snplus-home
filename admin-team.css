@@ -32,27 +32,20 @@ body .login-panel,body[data-auth-mode="activate"] .login-panel { padding-block:3
 .team-entrance:focus-visible { outline:3px solid #13a597; outline-offset:3px; }
 .team-entrance:hover { background:#075e5d; }
 .sn-shortcuts .team-shortcut .summary-icon { background:#e5f1fb; color:#1a527f; }
-@media(min-width:1240px) {
-  .summary-grid.sn-shortcuts { grid-template-columns:repeat(5,minmax(0,1fr)); }
-  .sn-shortcuts .summary-card { padding-inline:12px; gap:6px; }
-  .sn-shortcuts .summary-card strong { font-size:17px; }
+.summary-grid.sn-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media(min-width:740px) {
+  .summary-grid.sn-shortcuts { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
-@media(max-width:1239px) {
-  .summary-grid.sn-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .sn-shortcuts .team-shortcut {
-    grid-column:1/-1; grid-template-columns:auto auto 1fr auto; min-height:68px;
-    padding:12px 16px; gap:10px;
-  }
-  .sn-shortcuts .team-shortcut small { grid-area:1/3; text-align:right; }
-  .sn-shortcuts .team-shortcut > svg { grid-area:1/4; }
+@media(min-width:1390px) {
+  .summary-grid.sn-shortcuts { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .sn-shortcuts .summary-card { padding-inline:11px; gap:6px; }
+  .sn-shortcuts .summary-card strong { font-size:17px; }
+  .sn-shortcuts .summary-card small { font-size:13px; }
 }
 @media(max-width:680px) {
   body .login-panel,body[data-auth-mode="activate"] .login-panel { padding:22px 20px 32px; }
   .login-panel .login-brand { margin-bottom:20px; }
   .team-entrance { margin-bottom:24px; padding:14px; }
-}
-@media(max-width:370px) {
-  .sn-shortcuts .team-shortcut { padding:10px; gap:6px; }
 }
 
 .module-view:not(.teams-view) .team-only,

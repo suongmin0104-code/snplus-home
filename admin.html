@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="./admin-receipts.css" />
     <link rel="stylesheet" href="/team-colors.css?v=1">
     <link rel="stylesheet" href="./admin-team.css">
+    <link rel="stylesheet" href="./admin-departments.css">
   </head>
   <body data-auth-state="loading">
     <a class="skip-link" href="#admin-main">본문으로 바로가기</a>
@@ -154,6 +155,7 @@
           <button class="portal-nav" type="button" data-module="inventory"><i data-lucide="boxes"></i><span>등록 재고</span></button>
           <button class="portal-nav" type="button" data-module="estimate"><i data-lucide="file-spreadsheet"></i><span>견적 관리</span></button>
           <p class="nav-label nav-label-group">사무 관리</p>
+          <button class="portal-nav" type="button" data-module="office"><i data-lucide="building-2"></i><span>사무실 일정</span></button>
           <button class="portal-nav" type="button" data-module="tax"><i data-lucide="receipt-text"></i><span>세무·회계</span><small data-nav-status="tax">업무대장</small></button>
           <button class="portal-nav" type="button" data-module="clients"><i data-lucide="building-2"></i><span>거래처</span></button>
           <button class="portal-nav" type="button" data-module="document-editor"><i data-lucide="square-pen"></i><span>문서 작성</span></button>
@@ -195,7 +197,11 @@
               </button>
               <button class="summary-card summary-card-link" type="button" data-go-module="production">
                 <span class="summary-icon tone-blue"><i data-lucide="factory"></i></span>
-                <strong>생산 관리</strong><i data-lucide="chevron-right"></i><small>생산일보 · 완료 확인</small>
+                <strong>생산 관리</strong><i data-lucide="chevron-right"></i><small>생산 달력 · 작업일보</small>
+              </button>
+              <button class="summary-card summary-card-link" type="button" data-go-module="office">
+                <span class="summary-icon tone-violet"><i data-lucide="building-2"></i></span>
+                <strong>사무실 일정</strong><i data-lucide="chevron-right"></i><small>회의 · 방문 · 마감</small>
               </button>
               <button class="summary-card summary-card-link team-shortcut" type="button" data-go-module="teams">
                 <span class="summary-icon"><i data-lucide="users-round"></i></span>
@@ -249,19 +255,19 @@
             </details>
           </section>
 
-          <section class="module-view" data-module-view="production" aria-labelledby="production-title">
-            <div class="page-heading operation-page-heading"><div><p class="eyebrow">PRODUCTION DAILY LOG</p><h1 id="production-title">생산 관리</h1><p>공장 생산 작업과 생산완료 여부를 간단하게 기록합니다.</p></div><button class="primary-button" type="button" data-operation-new="production"><i data-lucide="plus"></i> 생산일보 등록</button></div>
-            <button type="button" class="sn-bill-btn" id="bill-factory" style="width:100%;margin-bottom:16px"><i data-lucide="camera"></i> 공장 카드 영수증 촬영 · 내역</button>
-            <div class="operation-summary" aria-label="생산 현황">
-              <article><span class="tone-blue"><i data-lucide="factory"></i></span><div><small>전체 작업</small><strong data-production-stat="total">0건</strong></div></article>
-              <article><span class="tone-teal"><i data-lucide="calendar-days"></i></span><div><small>오늘 작업</small><strong data-production-stat="today">0건</strong></div></article>
-              <article><span class="tone-amber"><i data-lucide="clock-3"></i></span><div><small>생산중</small><strong data-production-stat="waiting">0건</strong></div></article>
-              <article><span class="tone-violet"><i data-lucide="circle-check-big"></i></span><div><small>생산완료</small><strong data-production-stat="shipped">0건</strong></div></article>
-            </div>
-            <section class="operation-panel">
-              <header class="operation-panel-head"><div><h2>공장 생산 작업일보</h2><p>작업일, 도면번호, 작업자와 생산완료 상태를 관리합니다.</p></div><div class="operation-filter" role="group" aria-label="생산 상태 필터"><button class="is-active" type="button" data-production-filter="all">전체</button><button type="button" data-production-filter="waiting">생산중</button><button type="button" data-production-filter="shipped">생산완료</button></div></header>
-              <div class="operation-list" data-production-list aria-live="polite"><div class="operation-empty"><i data-lucide="factory"></i><strong>등록된 생산일보가 없습니다.</strong><span>첫 생산 작업을 등록해 주세요.</span></div></div>
-            </section>
+          <section class="module-view dept" data-module-view="production" aria-labelledby="production-title">
+            <header class="dept-heading">
+              <h1 id="production-title"><i data-lucide="factory"></i>생산 관리</h1>
+              <button type="button" class="dept-receipt" id="bill-factory"><i data-lucide="receipt-text"></i>공장 영수증</button>
+              <button type="button" class="dept-add" data-operation-new="production"><i data-lucide="plus"></i>생산일보 등록</button>
+            </header>
+          </section>
+
+          <section class="module-view dept" data-module-view="office" aria-labelledby="office-title">
+            <header class="dept-heading">
+              <h1 id="office-title"><i data-lucide="building-2"></i>사무실 일정</h1>
+              <button type="button" class="dept-add" data-operation-new="office"><i data-lucide="plus"></i>일정 등록</button>
+            </header>
           </section>
 
           <section class="module-view" data-module-view="inventory" aria-labelledby="inventory-title">
@@ -706,15 +712,75 @@
       </footer>
     </dialog>
 
-    <dialog class="operation-dialog" data-production-dialog>
+    <template id="dept-calendar-template">
+      <div class="dept-toolbar">
+        <div class="dept-switch" role="group" aria-label="보기 전환">
+          <button type="button" data-view="calendar" aria-pressed="true"><i data-lucide="calendar-days"></i>달력</button>
+          <button type="button" data-view="list" aria-pressed="false"><i data-lucide="list-checks"></i>전체 목록</button>
+        </div>
+        <div class="dept-filters" role="group" aria-label="상태별 보기">
+          <button type="button" data-state="all" aria-pressed="true">전체 <b></b></button>
+          <button type="button" data-state="open"><span></span> <b></b></button>
+          <button type="button" data-state="done"><span></span> <b></b></button>
+        </div>
+      </div>
+      <div class="dept-notice" role="status" hidden></div>
+      <div class="dept-layout">
+        <section class="dept-month">
+          <div class="dept-month-head">
+            <button type="button" data-step="-1" aria-label="이전 달"><i data-lucide="chevron-left"></i></button>
+            <h2 aria-live="polite"></h2>
+            <button type="button" data-step="1" aria-label="다음 달"><i data-lucide="chevron-right"></i></button>
+            <button type="button" data-today>오늘</button>
+          </div>
+          <div class="dept-week" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+          <div class="dept-grid" role="group"></div>
+          <div class="dept-caption"></div>
+        </section>
+        <section class="dept-agenda">
+          <div class="dept-agenda-head"><h2 aria-live="polite"></h2><button type="button" data-add-day><i data-lucide="plus"></i>등록</button></div>
+          <input type="search" class="dept-search" maxlength="100" hidden />
+          <div class="dept-items" aria-live="polite"></div>
+        </section>
+      </div>
+    </template>
+
+    <dialog class="operation-dialog dept-edit" data-office-dialog aria-labelledby="office-edit-title">
+      <form data-office-form autocomplete="off">
+        <header class="operation-dialog-head">
+          <h2 id="office-edit-title">사무실 일정 등록</h2>
+          <button class="icon-button" type="button" data-office-close aria-label="닫기"><i data-lucide="x"></i></button>
+        </header>
+        <div class="operation-form-body">
+          <input type="hidden" name="id" />
+          <label class="operation-field span-2"><span>일정 제목 <b>*</b></span><input type="text" name="title" maxlength="140" required placeholder="거래처 미팅, 견적서 제출 등" /></label>
+          <label class="operation-field"><span>시작일 <b>*</b></span><input type="date" name="date" required /></label>
+          <label class="operation-field"><span>종료일</span><input type="date" name="endDate" /></label>
+          <label class="operation-field"><span>업무 구분</span><select name="category"><option>일반 업무</option><option>회의</option><option>거래처 방문</option><option>견적·입찰</option><option>발주</option><option>서류 제출</option><option>정산·마감</option><option>기타</option></select></label>
+          <label class="operation-field"><span>시작 시간 (선택)</span><input type="time" name="time" /></label>
+          <label class="operation-field"><span>담당자</span><input name="workers" type="text" maxlength="160" placeholder="이름 또는 부서" /></label>
+          <label class="operation-field"><span>장소</span><input name="location" type="text" maxlength="140" placeholder="회의실, 방문 주소 등" /></label>
+          <label class="operation-field span-2"><span>메모</span><textarea name="memo" rows="3" maxlength="3000" placeholder="준비물이나 전달사항을 적어주세요."></textarea></label>
+          <label class="operation-field operation-check-field span-2"><input type="checkbox" name="done" /><span><strong>업무 완료</strong><small>완료한 일정을 달력에 표시합니다.</small></span></label>
+        </div>
+        <footer class="operation-dialog-actions">
+          <button class="danger-button" type="button" data-office-delete hidden><i data-lucide="trash-2"></i> 삭제</button>
+          <span></span><button class="secondary-button" type="button" data-office-close>취소</button>
+          <button class="primary-button" type="submit" data-office-submit><i data-lucide="save"></i><span>저장</span></button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog class="operation-dialog dept-edit" data-production-dialog aria-labelledby="production-edit-title">
       <form data-production-form autocomplete="off">
-        <header class="operation-dialog-head"><div><p class="eyebrow">PRODUCTION DAILY LOG</p><h2 data-production-dialog-title>생산일보 등록</h2></div><button class="icon-button" type="button" data-production-close aria-label="닫기"><i data-lucide="x"></i></button></header>
+        <header class="operation-dialog-head"><div><p class="eyebrow">PRODUCTION DAILY LOG</p><h2 id="production-edit-title" data-production-dialog-title>생산일보 등록</h2></div><button class="icon-button" type="button" data-production-close aria-label="닫기"><i data-lucide="x"></i></button></header>
         <div class="operation-form-body">
           <input type="hidden" name="id" />
           <label class="operation-field span-2"><span>생산 작업명 <b>*</b></span><input type="text" name="title" maxlength="140" required placeholder="예: 디자인난간 제작" /></label>
-          <label class="operation-field"><span>작업일 <b>*</b></span><input type="date" name="date" required /></label>
+          <label class="operation-field"><span>작업 시작일 <b>*</b></span><input type="date" name="date" required /></label>
+          <label class="operation-field"><span>종료일</span><input type="date" name="endDate" /></label>
           <label class="operation-field"><span>도면번호</span><input type="text" name="drawingNumber" maxlength="100" placeholder="도면 또는 발주번호" /></label>
-          <label class="operation-field span-2"><span>작업자</span><input type="text" name="workers" maxlength="160" placeholder="작업자 또는 생산팀" /></label>
+          <label class="operation-field"><span>작업자</span><input type="text" name="workers" maxlength="160" placeholder="작업자 또는 생산팀" /></label>
           <label class="operation-field operation-check-field span-2"><input type="checkbox" name="shipped" /><span><strong>생산완료</strong><small>체크하면 생산완료 시각이 기록됩니다.</small></span></label>
           <label class="operation-field span-2"><span>작업내용 및 기타사항</span><textarea name="memo" rows="4" maxlength="3000" placeholder="작업내용, 특이사항, 기타 전달사항을 기록하세요."></textarea></label>
         </div>

@@ -5,16 +5,19 @@ import {
   deleteEstimate,
   deleteInventory,
   deleteProduction,
+  deleteOffice,
   listEstimates,
   listInventory,
   listInventoryMovements,
   listProduction,
+  listOffice,
   moveInventory,
   readEstimatePdf,
   saveEstimate,
   saveEstimatePdf,
   saveInventory,
   saveProduction,
+  saveOffice,
   summarizeEstimates,
   summarizeInventory,
   summarizeProduction
@@ -37,6 +40,7 @@ const MAX_ESTIMATE_PDF_BYTES = 4 * 1024 * 1024;
 const TYPE_PERMISSION = Object.freeze({
   estimate: "estimate",
   production: "production",
+  office: "worklog",
   inventory: "inventory",
   "inventory-movement": "inventory",
   tax: "tax",
@@ -87,6 +91,10 @@ function errorMessage(error) {
     ESTIMATE_PDF_INVALID: "견적서 PDF 파일을 확인해 주세요.",
     ESTIMATE_PDF_TOO_LARGE: "견적서 PDF는 4MB 이하로 저장해 주세요.",
     PRODUCTION_TITLE_REQUIRED: "생산 작업명을 입력해 주세요.",
+    OFFICE_TITLE_REQUIRED: "사무실 일정 제목을 입력해 주세요.",
+    OFFICE_TIME_INVALID: "일정 시간을 다시 확인해 주세요.",
+    CALENDAR_END_INVALID: "종료일은 시작일과 같거나 늦어야 합니다.",
+    CALENDAR_CONFLICT: "다른 화면에서 일정이 변경되었습니다. 새로고침 후 다시 확인해 주세요.",
     INVENTORY_NAME_REQUIRED: "재고 제품명을 입력해 주세요.",
     INVENTORY_NOT_FOUND: "재고 제품을 찾을 수 없습니다.",
     INVENTORY_MOVEMENT_INVALID: "입고·출고 수량을 정확히 입력해 주세요.",
@@ -180,6 +188,7 @@ export default async function handler(req, res) {
         const entries = await listProduction();
         return sendJson(res, 200, { ok: true, entries, summary: summarizeProduction(entries) });
       }
+      if (type === "office") return sendJson(res, 200, { ok: true, entries: await listOffice() });
       if (type === "inventory") {
         const [items, movements] = await Promise.all([listInventory(), listInventoryMovements()]);
         return sendJson(res, 200, { ok: true, items, movements: movements.slice(0, 200), summary: summarizeInventory(items, movements) });
@@ -205,6 +214,7 @@ export default async function handler(req, res) {
     if (["POST", "PATCH"].includes(req.method)) {
       if (type === "estimate") return sendJson(res, 200, { ok: true, entry: await saveEstimate(body, auth.user.id) });
       if (type === "production") return sendJson(res, 200, { ok: true, entry: await saveProduction(body, auth.user.id) });
+      if (type === "office") return sendJson(res, 200, { ok: true, entry: await saveOffice(body, auth.user.id) });
       if (type === "inventory") return sendJson(res, 200, { ok: true, item: await saveInventory(body, auth.user.id) });
       if (type === "inventory-movement") return sendJson(res, 200, { ok: true, ...(await moveInventory(body, auth.user.id)) });
       if (type === "tax-transaction") return sendJson(res, 200, { ok: true, entry: await saveTaxTransaction(body, auth.user.id) });
@@ -216,7 +226,8 @@ export default async function handler(req, res) {
       const id = String(req.query?.id ?? "").trim();
       let deletion = null;
       if (type === "estimate") await deleteEstimate(id);
-      else if (type === "production") await deleteProduction(id);
+      else if (type === "production") await deleteProduction(id,req.query.revision);
+      else if (type === "office") await deleteOffice(id,req.query.revision);
       else if (type === "inventory") deletion = await deleteInventory(id);
       else if (type === "tax-transaction") await deleteTaxTransaction(id);
       else if (type === "tax-task") await deleteTaxTask(id);
@@ -228,6 +239,6 @@ export default async function handler(req, res) {
     return sendJson(res, 405, { ok: false, message: "Method Not Allowed" });
   } catch (error) {
     console.error("ADMIN_OPERATIONS_FAILED", type, error?.message ?? error);
-    return sendJson(res, error?.message === "TAX_FORECAST_CONFLICT" ? 409 : 400, { ok: false, message: errorMessage(error) });
+    return sendJson(res, ["TAX_FORECAST_CONFLICT","CALENDAR_CONFLICT"].includes(error?.message) ? 409 : 400, { ok: false, message: errorMessage(error) });
   }
 }
