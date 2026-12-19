@@ -650,32 +650,6 @@ function paintCosts(){
   const monthlyActions='<div class="sn-expense-actions"><button type="button" data-cost-all>월별 영수증 보기</button>'+
     (missing?'<button type="button" data-cost-missing>금액 미입력 '+missing+'장</button>':'')+'</div>';
   costBody.innerHTML=html+'</tbody></table>'+(costByUsage?'<div class="cost-usage"></div>':'')+monthlyActions+'<p>입력한 금액 기준입니다. 전체 기간 중 금액이 없는 영수증은 '+missingAll+'장입니다.</p>';
-  if((state.user?.role==="owner"||state.user?.canCreateStaff)&&!costByUsage){
-    const panel=document.createElement("section"),preview=document.createElement("button");
-    const url="/api/admin/worklog-photo?receipt=1&adjust=1",headers={"X-SN-Adjust":"reviewed"};
-    preview.className="secondary-button";preview.type="button";preview.textContent="영수증 정리 검토";
-    panel.append(preview);costBody.append(panel);
-    preview.onclick=async()=>{
-      preview.disabled=true;
-      try{
-        const data=await fetchJson(url,{headers});
-        if(data.done){panel.textContent="영수증 정리 완료";return}
-        panel.innerHTML='<h3>영수증 정리 검토</h3><p></p><label class="worklog-field">첫 영수증의 실제 결제액 (원)<input name="adjusted" inputmode="numeric" /></label><p></p><label class="worklog-field">통합 현장명<input name="combined" /></label><p>작업 일정과 원본은 유지하고 지출만 합칩니다.</p><button type="button" class="primary-button">금액 정정 · 이동 · 합산 적용</button><output role="status"></output>';
-        const [move,group]=panel.querySelectorAll("p");
-        move.textContent=data.date+" 외근·기타 "+data.amounts.map(a=>money(a)+"원").join(", ")+" → "+data.destination;
-        group.textContent=data.sites.map(s=>s.title+" "+s.count+"장 "+money(s.sum)+"원").join(" + ");
-        const apply=panel.querySelector("button"),out=panel.querySelector("output");
-        apply.onclick=async()=>{
-          apply.disabled=true;out.textContent="저장 확인 중…";
-          const [price,name]=panel.querySelectorAll("input");
-          try{
-            await fetchJson(url,{method:"POST",headers,body:JSON.stringify({version:data.version,amount:Number(price.value),title:name.value.trim()})});
-            panel.textContent="영수증 정리 완료";await loadCosts(true);
-          }catch(e){out.textContent=e.message;apply.disabled=false}
-        };
-      }catch(e){preview.disabled=false;panel.append(e.message)}
-    };
-  }
   const showReceipts=(missingOnly,usage=null)=>worklog.openMonthBills(month,missingOnly,new Map(sites.map(site=>[site.id,site.title])),usage);
   costBody.querySelectorAll(".cost-view button").forEach((button,index)=>{
     button.onclick=()=>{
