@@ -1229,7 +1229,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
     try{
       const data=await fetchJson(receiptApi+"&summary=1&entryId="+encodeURIComponent(target.entryId));
       if(target!==current||seq!==target.seq)return;
-      box.textContent=(target.entryId==="factory"?"공장 카드":target.entryId==="outing"?"외근·기타":"이 현장")+" 전체 기간 · "+won(data.total)+" ("+data.count+"장"+(data.missing?", 금액 미입력 "+data.missing+"장":"")+")";
+      const label=data.groupTitle||(target.entryId==="factory"?"공장 카드":target.entryId==="outing"?"외근·기타":"이 현장");
+      box.textContent=label+" 전체 기간 · "+won(data.total)+" ("+data.count+"장"+(data.missing?", 금액 미입력 "+data.missing+"장":"")+")";
     }catch{if(target===current&&seq===target.seq)box.textContent="누적 금액을 불러오지 못했습니다."}
   }
   function clearBill(keepUsage=false){
@@ -1415,7 +1416,7 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       groups.delete("factory");
       for(const [id,n] of [...groups].sort((a,b)=>b[1]-a[1])){
         const task=state.entries.find(e=>e.id===id);
-        line(billName(id)+(task?" · "+task.date:""),n);
+        line(billName(id)+(task&&!current.groups?.has(id)?" · "+task.date:""),n);
       }
     }
     const visible=rows.filter(r=>!current.missingOnly||!r.amount);
@@ -1504,6 +1505,8 @@ export function setupWorklog({ fetchJson, showToast, onUnauthorized, refreshIcon
       const data=await fetchJson(url);
       if(token!==epoch)return;
       current.usageAvailable=data.usageAvailable!==false;
+      current.groups=new Map(Object.entries(data.groupTitles||{}));
+      if(current.groups.size)current.titles=new Map([...(current.titles||[]),...current.groups]);
       current.rows=[...new Map([...data.rows,...current.rows].map(r=>[r.key,r])).values()];syncBillTotal();
       drawBills(options.focusKey);billEl("status").textContent="";
     }catch(error){if(token===epoch)billEl("status").textContent=error.message;}

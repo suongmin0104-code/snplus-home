@@ -208,3 +208,51 @@ assert.equal((await rows()).length,7);
 assert.equal((await call({dashboard:"1"})).sites.find(r=>r.id==="factory").months[month].sum,calendar.total);
 console.log("Factory calendar by card date, receipts without a production job, metadata, corrected and missing amounts, previous records and month isolation passed.");
 console.log("Receipt usage, permissions, grouped expenses, revision conflicts and partial saves passed.");
+
+// Expense corrections use the exact original key. Jobs, other outings and
+// rights to edit notes stay independent of the accounting group.
+const secondJob="second-1234",dest="target-1234";
+for(const id of [secondJob,dest])seed("admin-worklog/entries/"+id+".json",{id,date:day,title:id,photos:[]});
+const jobBill=await add(secondJob,18000,tagged("식대"));
+const move=await add("outing",25000,tagged("식대","출장"));
+const moveLate=await add("outing",0,tagged("자재비"));
+await call({key:moveLate.key},{body:{},headers:{"x-amount":"8700"}});
+const untouched=await add("outing",25000);
+const beforeTotal=(await rows()).reduce((s,r)=>s+r.amount,0);
+const originals=new Map(files);
+seed("admin-receipt-values/v1/assignments.json",{
+  version:1,items:[{key:move.key,entry:dest,amount:26000},{key:moveLate.key,entry:dest}],
+  groups:[{members:[field,secondJob],title:"통합 현장"}]
+});
+const daily=async entryId=>(await call({day,entryId})).rows;
+assert.deepEqual((await daily(dest)).map(r=>r.key).sort(),[move.key,moveLate.key].sort());
+assert.equal((await daily(dest)).find(r=>r.key===moveLate.key).amount,8700);
+assert.equal((await daily(dest)).find(r=>r.key===move.key).memo,"출장");
+assert.equal((await daily(dest)).find(r=>r.key===move.key).amount,26000);
+assert.equal((await daily("outing")).some(r=>r.key===move.key),false);
+assert.ok((await daily("outing")).some(r=>r.key===untouched.key));
+assert.equal((await call({day,counts:"1"})).counts[dest],2);
+assert.equal((await call({countMonth:month})).days[day][dest],2);
+assert.equal((await daily(secondJob))[0].key,jobBill.key);
+assert.equal((await daily(field)).length,1);
+for(const entryId of [field,secondJob]){
+  const report=await call({summary:"1",entryId});
+  assert.equal(report.total,48000);assert.equal(report.count,2);assert.equal(report.groupTitle,"통합 현장");
+}
+assert.equal((await call({summary:"1",entryId:dest})).total,34700);
+const totalAfter=await call({month});
+assert.equal(totalAfter.groupTitles[field],"통합 현장");
+assert.equal(totalAfter.rows.find(r=>r.key===jobBill.key).entry,field);
+assert.equal(new Set(totalAfter.rows.map(r=>r.key)).size,totalAfter.rows.length);
+assert.equal(totalAfter.rows.reduce((s,r)=>s+r.amount,0),beforeTotal+1000);
+const grouped=(await call({dashboard:"1"})).sites;
+assert.equal(grouped.some(r=>r.id===secondJob),false);
+assert.equal(grouped.find(r=>r.title==="통합 현장").months[month].sum,48000);
+assert.equal(grouped.find(r=>r.id===dest).months[month].sum,34700);
+assert.equal(grouped.reduce((n,r)=>n+r.months[month].sum,0),beforeTotal+1000);
+assert.equal((await rows(b)).find(r=>r.key===move.key).canFill,false);
+await edit(move,"주유","",b,403);
+for(const [key,value] of originals)assert.deepEqual(files.get(key),value);
+await edit(move,"식대","수정");
+assert.equal((await daily(dest)).find(r=>r.key===move.key).memo,"수정");
+console.log("Receipt moves, amount corrections, grouped totals, dates, unrelated jobs and original permissions passed.");

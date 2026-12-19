@@ -1,9 +1,10 @@
 import {recycle} from "../../lib/sn-vault.js";
 import { worklogLinks } from "../../lib/worklog-links.js";
 import { fillUsage, normalizeUsage, saveUsage } from "../../lib/receipt-usage.js";
+import { assignmentPath, readAssignments, indexAssignments } from "../../lib/receipt-assignments.js";
 import {listedRecord, mapLimited} from "../../lib/portal-records.js";
 import {heicPreview} from "../../lib/heic-preview.js";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
 import { del, get, put, list } from "@vercel/blob";
@@ -110,6 +111,66 @@ async function receipts(req,res,auth) {
       cursor=page.hasMore?page.cursor:undefined;
     }while(cursor);
   }
+  // Short-lived admin action. Match only the reviewed receipt and schedule IDs.
+  if(q.adjust==="1"){
+    if((user.role!=="owner"&&!user.canCreateStaff)||user.status!=="active"||req.headers["x-sn-adjust"]!=="reviewed")
+      return fail("계정 관리자만 정리할 수 있습니다.",403);
+    if(!["GET","POST"].includes(req.method))return fail("요청 방식을 확인하세요.",405);
+    const ledger=await readAssignments();
+    if(ledger.groups.length||ledger.items.length)return sendJson(res,200,{ok:true,done:true});
+    const hash=x=>createHash("sha256").update(x).digest("hex");
+    const approved=["1dad390688413246ecd91c052ae3828dbf62d0fdf7132256672d4fb2d82d7380","1760092771b42d42379432ab08de229b0cc590078c8ae0f3e9c06315cbf8432d","86d97d7076278a16f34697815fbf28148ea41af0fe45bb924f4dbd394c773379","c8cede45d125aee42374fb062ba200bb84200ed5e80944c842bb7111901969b0","1262ff27b7a341d46cfe7aa5938c980b8b5a15b6a9a65ca2237a22386dae80b2","466622b9018d4e2ddde53b29632b8b66ca993b416badbdd1d9a886e1948e35ef"];
+    const conflict=()=>fail("검토한 영수증이나 일정이 변경됐습니다. 다시 확인하세요.",409);
+    const works=await listWorklogs();
+    const [dest,first,second]=approved.slice(0,3).map(h=>works.find(w=>hash(w.id)===h));
+    if(!dest||!first||!second)return conflict();
+    const selected=[],parts=[[],[]];
+    let cursor;
+    do{
+      const response=await list({prefix:receiptRoot,limit:1000,cursor});
+      for(const blob of response.blobs){
+        const key=blob.pathname.slice(receiptRoot.length),m=receiptPattern.exec(key);
+        if(!m)continue;
+        const row={key,date:m[1],id:m[6],amount:Number(m[5])};
+        if(m[2]==="outing"){
+          const i=approved.indexOf(hash(m[6]))-3;
+          if(i>=0){
+            if(selected[i])return conflict();
+            selected[i]=row;
+          }
+        }
+        if(m[2]===first.id)parts[0].push(row);
+        if(m[2]===second.id)parts[1].push(row);
+      }
+      cursor=response.hasMore?response.cursor:undefined;
+    }while(cursor);
+    if(!selected[0]||!selected[1]||!selected[2]||!parts[0].length||!parts[1].length)return conflict();
+    const date=selected[0].date;
+    if(selected.some(row=>row.date!==date)||dest.date>date||(dest.endDate||dest.date)<date||dest.excludedDates?.includes(date))return conflict();
+    await fillAmounts([...selected,...parts.flat()],"");
+    const sums=parts.map(rows=>[rows.length,rows.reduce((n,r)=>n+r.amount,0)]);
+    const amounts=selected.map(r=>r.amount);
+    const ids=[dest.id,first.id,second.id,...selected.map(r=>r.id)];
+    const version=hash(JSON.stringify([ids,date,amounts,sums,dest.title,first.title,second.title]));
+    if(req.method==="GET")return sendJson(res,200,{ok:true,date,version,amounts,destination:dest.title,
+      sites:[first.title,second.title].map((title,i)=>({title,count:sums[i][0],sum:sums[i][1]}))});
+    if(!/^application\/json\b/i.test(req.headers["content-type"]||""))return fail("입력 형식을 확인하세요.");
+    const input=await readJsonBody(req);
+    if(input.version!==version||
+        hash(JSON.stringify([ids,date,amounts,sums,input.title,input.amount]))!=="9b221e67eb68b1bfb5630f587cc2c1db8a55b0dfe23880ab990c519f553306f1")return conflict();
+    const data={version:1,createdAt:new Date().toISOString(),actor,
+      items:selected.map(({key,amount},i)=>({key,entry:dest.id,previousAmount:amount,...(i===0?{amount:input.amount}:{})})),
+      groups:[{members:[first.id,second.id],title:input.title}]};
+    try {
+      await put(assignmentPath,JSON.stringify(data),{access:"private",contentType:"application/json",addRandomSuffix:false,allowOverwrite:false});
+    } catch {
+      // A lost response must not issue a second write. Verify the private record below.
+    }
+    const saved=await readAssignments();
+    if(JSON.stringify(saved.items)!==JSON.stringify(data.items)||JSON.stringify(saved.groups)!==JSON.stringify(data.groups))
+      return fail("저장 결과를 확인하지 못했습니다.",503);
+    return sendJson(res,200,{ok:true,done:true});
+  }
   if(req.method==="POST"&&q.key){
     const key=String(q.key),m=receiptPattern.exec(key);
     if(!canFill(m))return fail("등록자 또는 계정 관리자만 입력할 수 있습니다.",403);
@@ -156,15 +217,19 @@ async function receipts(req,res,auth) {
     return Readable.fromWeb(file.stream).pipe(res);
   }
   if(req.method==="GET"){
-    // Group only the logical worklog ID. The original key is needed for
-    // downloads, permission checks and separately entered receipt values.
-    const links=await worklogLinks();
+    const [links,ledger]=await Promise.all([worklogLinks(),readAssignments()]);
+    const assigned=indexAssignments(ledger,links.canonical);
     const parseReceipt=key=>{
       const m=receiptPattern.exec(key);
-      if(m)m[2]=links.canonical(m[2]);
+      if(m){
+        const edit=assigned.edits.get(key);
+        m[2]=edit?.entry??links.canonical(m[2]);
+        if(edit?.amount!==undefined)m[5]=String(edit.amount);
+      }
       return m;
     };
     const siteId=links.canonical(entry);
+    const expenseId=assigned.expenseId(siteId);
     if(q.dashboard==="1"){
       const rows=[];
       let cursor;
@@ -172,7 +237,7 @@ async function receipts(req,res,auth) {
         const page=await list({prefix:receiptRoot,cursor,limit:1000});
         for(const file of page.blobs){
           const key=file.pathname.slice(receiptRoot.length),m=parseReceipt(key);
-          if(canRead(m))rows.push({key,month:m[1].slice(0,7),entry:m[2],amount:Number(m[5])});
+          if(canRead(m))rows.push({key,month:m[1].slice(0,7),entry:assigned.expenseId(m[2]),amount:Number(m[5])});
         }
         cursor=page.hasMore?page.cursor:undefined;
       }while(cursor);
@@ -191,8 +256,9 @@ async function receipts(req,res,auth) {
       for(const site of sites){
         if(site.id==="factory"||site.id==="outing")continue;
         const work=workById.get(site.id);
-        site.title=work?.title||"기존 현장 "+site.id.slice(-6);
-        site.detail=[work?.directClient,work?.date].filter(Boolean).join(" · ");
+        const group=assigned.labels.get(site.id);
+        site.title=group?.title||work?.title||"기존 현장 "+site.id.slice(-6);
+        site.detail=[work?.directClient,group?group.count+"개 일정 합산":work?.date].filter(Boolean).join(" · ");
       }
       return sendJson(res,200,{ok:true,sites});
     }
@@ -203,14 +269,14 @@ async function receipts(req,res,auth) {
         const page=await list({prefix:receiptRoot,cursor,limit:1000});
         for(const file of page.blobs){
           const m=parseReceipt(file.pathname.slice(receiptRoot.length));
-          if(!canRead(m)||m[2]!==siteId)continue;
+          if(!canRead(m)||assigned.expenseId(m[2])!==expenseId)continue;
           count++;total+=Number(m[5]);if(!Number(m[5]))blanks.push({key:file.pathname.slice(receiptRoot.length),amount:0});
         }
         cursor=page.hasMore?page.cursor:undefined;
       }while(cursor);
       await fillAmounts(blanks,"");
       for(const row of blanks){total+=row.amount;if(!row.amount)missing++}
-      return sendJson(res,200,{ok:true,total,count,missing});
+      return sendJson(res,200,{ok:true,total,count,missing,groupTitle:assigned.labels.get(expenseId)?.title});
     }
     if(q.countMonth!==undefined){
       const month=String(q.countMonth);
@@ -250,14 +316,19 @@ async function receipts(req,res,auth) {
     // The factory calendar needs only its own receipts. Filter before looking
     // up corrected amounts or attaching monthly usage notes.
     const allSites=byMonth&&!entry;
-    const prefix=receiptRoot+(byMonth?month+"-":day+"/"+(links.joined.has(siteId)?"":entry+"/"));
+    const scanDay=links.joined.has(siteId)||assigned.receives(day,siteId);
+    const prefix=receiptRoot+(byMonth?month+"-":day+"/"+(scanDay?"":entry+"/"));
+    const groupTitles={};
     let cursor;const rows=[];
     do{
       const page=await list({prefix,cursor,limit:500});
       for(const file of page.blobs){
         const key=file.pathname.slice(receiptRoot.length);
         const m=parseReceipt(key);
-        if(canRead(m)&&(allSites||m[2]===siteId))rows.push({key,canFill:canFill(m),date:m[1],entry:m[2],author:Buffer.from(m[4],"base64url").toString(),amount:Number(m[5]),time:file.uploadedAt});
+        if(!canRead(m)||(!allSites&&m[2]!==siteId))continue;
+        const id=allSites?assigned.expenseId(m[2]):m[2];
+        if(allSites&&assigned.labels.has(id))groupTitles[id]=assigned.labels.get(id).title;
+        rows.push({key,canFill:canFill(m),date:m[1],entry:id,author:Buffer.from(m[4],"base64url").toString(),amount:Number(m[5]),time:file.uploadedAt});
       }
       cursor=page.hasMore?page.cursor:undefined;
     }while(cursor);
@@ -265,7 +336,7 @@ async function receipts(req,res,auth) {
       fillAmounts(rows,prefix.slice(receiptRoot.length)),
       fillUsage(rows).then(()=>true,error=>{usageError("list",error);return false})
     ]);
-    return sendJson(res,200,{ok:true,rows,usageAvailable,owner:user.role==="owner"});
+    return sendJson(res,200,{ok:true,rows,groupTitles,usageAvailable,owner:user.role==="owner"});
   }
   if(req.method!=="POST")return fail("지원하지 않는 요청입니다.",405);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||(!standalone&&!isWorklogId(entry)))return fail("일정을 확인하세요.");
